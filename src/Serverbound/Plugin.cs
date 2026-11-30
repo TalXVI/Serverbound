@@ -24,7 +24,7 @@ namespace Serverbound
 	[BepInDependency("MidnightsFX.ImpactfulSkills", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("dev.ontrigger.vpo", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("MidnightsFX.ValheimCommunityPatch", BepInDependency.DependencyFlags.SoftDependency)]
-	[BepInDependency("DeepNorthCompat", BepInDependency.DependencyFlags.SoftDependency)]
+	[BepInDependency("CrossModCompat", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("marlthon.OdinShip", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("xyz.alcan.comfortcalc", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInIncompatibility(CompatibilityInstaller.LegacyGuid)]
