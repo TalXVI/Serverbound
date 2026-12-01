@@ -35,18 +35,34 @@ namespace Serverbound.Features
 			SendIntervalMs, the sends spread evenly over the frames in between so their cost does not
 			bunch up in one frame. When frames are longer than the interval, every player is sent to
 			every frame -- never more than once per frame.
+
+			Some mods replace this loop too, and with both running the server sends to every player on
+			two schedules. Whoever already skipped the original keeps the job and we stand aside. Runs
+			last so we can see what every other prefix did.
 		*/
 		{
 			private static double s_owed;
 			private static int s_next;
 			private static double s_last = -1;
+			private static bool s_yieldLogged;
 
-			static bool Prefix(ZDOMan __instance)
+			[HarmonyPriority(Priority.Last)]
+			static bool Prefix(ZDOMan __instance, bool __runOriginal)
 			{
 				float interval = Configuration.sendIntervalMs.Value / 1000f;
 				if (interval <= 0f)
 				{
 					return true;
+				}
+				if (!__runOriginal)
+				{
+					s_last = -1;
+					if (!s_yieldLogged)
+					{
+						s_yieldLogged = true;
+						Plugin.logger.LogInfo("Performance: another mod already replaces world sending, so SendIntervalMs isn't used.");
+					}
+					return false;
 				}
 				double now = Time.realtimeSinceStartupAsDouble;
 				double elapsed = s_last < 0 ? 0 : now - s_last;

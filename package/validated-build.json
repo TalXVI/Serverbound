@@ -1,6 +1,6 @@
 {
   "pluginGUID": "org.serverbound.valheim",
-  "version": "0.1.29",
+  "version": "0.1.30",
   "upstreamCommit": "92591fd02b6aee19b31689479ae886be28771dfa",
   "sdk": "8.0.422",
   "packagingRuntime": {
@@ -13,15 +13,15 @@
     ".github/workflows/build.yml": "6fe83a4e5ecfdb9fc04047be668a592346bea10dab10ef37fa4ebc3bfd217b07",
     ".github/workflows/publish.yml": "4d26b5974f5bcfbdd4272a7ca1d567ad78d82834a992b8ea31120ee79fe5b3d3",
     ".gitignore": "4662fc12995ca234ca24e568bc8907d564a51be549df2422ce90f9aef912a104",
-    "CHANGELOG.md": "f0880622d8a52881624e78f3a180f23f40385260ae5655d66bc4496c87df22dc",
+    "CHANGELOG.md": "9d116e0b70f6db126b29684c76421433ed09551bc525e04b4fc4daecf6badff4",
     "Directory.Build.props": "51287600733d6bcb7578f6bb8acc5e6766fb2b8857c392100c29b285ba112967",
     "NuGet.Config": "ef18aae73f086bb5fc3e982ce9b14cd85951b0c85871c7f3459dfa7041d5158b",
-    "README.md": "9b57de64ec4c4d5ee9dbf4e3603006de64404212efeff7c313bc019deeb3096d",
+    "README.md": "f0fbb4a93e7680ce49e62f6742e6a9bb6dbee1da53bb6eb40465e53554cf5042",
     "Serverbound.sln": "4066adcce4eac1f145ae319c54f7ebfaa713a86685be57eca589dd0a170bd3f6",
     "bin/build-bbcode.mjs": "cbd80b583feb434e2b1ad835d6800a86553cc3b095be9929089873fad5747d81",
     "global.json": "3df4ce55234dc6fd7b966086616b126278aa90858a78d9c2a7f5445f14712d29",
     "icon.png": "88fb77c141e6bbf29eb85e45be3c9ef334b964d67512bda0f357b7b1b3e4d2aa",
-    "package/manifest.json": "219cd930aecd690a1a52f16bf279f0e6a070f26363a4016b7e7a14a70d983175",
+    "package/manifest.json": "2a477ec44d865481eff27ad2dc83c4f1f5e680058af70c9d8dade659b8fe40e9",
     "scripts/build-and-test.py": "14fa4d717ac975aba7bf2532dcdc4e3ffb1823f7de55ebbd40f5b988aa0da4c4",
     "scripts/candidate.py": "075baa8525c0c0de8b99869270443547450d09ef7f74141b7dac00ff1855275f",
     "scripts/package.py": "1d23a075015cf1c5046dd858a9d915c076c8f02bb39ac25497021c2c0ba2dd2c",
@@ -57,20 +57,20 @@
     "src/Serverbound/Features/Fixes.cs": "5db5f093a987b75c0eb1ea655d06095afadc9bcfaaedf049be7861967cb4f2cb",
     "src/Serverbound/Features/HandedOverFires.cs": "2a455d621f2604f6c230cd100b518c3565eb848063feb498040844e8e4afb93b",
     "src/Serverbound/Features/MaxObjectsPerFrame.cs": "f56a4067a327b724d063ce0a006529b0e7e0d78283853b97b44e69d7eea362c8",
-    "src/Serverbound/Features/Networking.cs": "725109a8bb821939a30658b69d4a7104f354e772c0ae80bc333a939e314e86da",
-    "src/Serverbound/Features/Performance.cs": "0388d5d58a57f17ea8fdd1a9acee75ac6267349b12965c5ab516a550c40f5e25",
+    "src/Serverbound/Features/Networking.cs": "b8946868a5f9963bb74caf4eb32573c6f06a5ecb3bd7dea68d4685791b86718c",
+    "src/Serverbound/Features/Performance.cs": "56a08f7c71058e8259605a5c57967c63d5c6b6aacd413367ca160e3443fc541f",
     "src/Serverbound/Features/ServerSmoke.cs": "1413eae4765bf1fdea56abcbd331e62cff161369a8096b46ac1ba20e5eae322f",
     "src/Serverbound/Features/StationRange.cs": "73fc3b42d90c924cdafff6efe2edfc63c651015ab52df3c6939b4aecea2e44d7",
     "src/Serverbound/FeaturesLib.cs": "6cd0637e76a6c9d6ceca01ddf5ccc80e49409f7db9d34d4f31264b924c47ccc0",
     "src/Serverbound/ILMatch.cs": "39565edfc24c151e8dcefcfe4cd3e0a07fbb7b6b1b1b9570c0044866e7842405",
     "src/Serverbound/Patching.cs": "9e0578cfa534eafd71a61be764f411786d4ed592064695ecf3983eb19adf7f3b",
-    "src/Serverbound/Plugin.cs": "2be2a2849593b17b93f9b3f67d4fad45a432b0f0bab561e9b31b651bc35d2f87",
+    "src/Serverbound/Plugin.cs": "44333d827c508b4d4805c56dd06dc86210b216ad78610a72306563784d70460a",
     "src/Serverbound/Properties/AssemblyInfo.cs": "c05cd0a9b447f59a62e71d8c2a7a04126dbc638f6d4df648a9546343b16406b6",
     "src/Serverbound/Requirements.cs": "4b8e4351eedec90b5728a4d42722a85bbdf4310646e9a3d33232789d66502442",
     "src/Serverbound/Server/placeholder": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "src/Serverbound/ServerConsole.cs": "a8428cbb3919d73a336d964e1d48dd56e531c3f177c58d8051c42a65126843ea",
     "src/Serverbound/ServerSafe.cs": "348282cdbc331a99b72a6317cb96677084a7f83f4fd68c9570c80367db9ac40c",
-    "src/Serverbound/Serverbound.csproj": "eb5ea77864cbc45f95cbaf9921b16d97fdafa4282a2274b2fb56b0db638a1195",
+    "src/Serverbound/Serverbound.csproj": "f98590dab88b6fc0e6f53b1c43d7e83d82be02c7749bb5662744b588f87b49d4",
     "src/Serverbound/Utils.cs": "76c9df118f92c141ee7be2863a0e5801c08f2e9494e29911a593f3d32c796161",
     "src/Serverbound/VanillaDrift.cs": "d125a929f42c63c9326ada9544cf59fa6d0e57e52b2e91aab29b200e9f8c39e2",
     "src/Serverbound/packages.lock.json": "71bfaa5664af4e2c718a4d22f0cad9af568397a6b667c4fa78a5d8f930064d92",
@@ -83,7 +83,8 @@
     "tests/Serverbound.Tests/InstallationTests.cs": "9f352f921f0f9feca8bc2d1eca107cdfc7f5353f6641b3623d5110e6a88316a4",
     "tests/Serverbound.Tests/OdinShipRuntimeTests.cs": "d6547beb9d40d619a4aa2b9b13c75f728c61556581d8a7631d17515f343de83a",
     "tests/Serverbound.Tests/OdinShipTests.cs": "820a42e11b61355d537bcfc1afb328818603a9d23ba7c9c710e1390761ad162c",
-    "tests/Serverbound.Tests/Program.cs": "9ad8977a01a456c7b8b71f572c728b92e663e200b952a98a10f9577571533a58",
+    "tests/Serverbound.Tests/Program.cs": "4d553427b731061603d719a8938558f9931c19efb968c261d72eeaaff03e03e6",
+    "tests/Serverbound.Tests/SendSchedulerTests.cs": "42553cc2b46e166bb16979a8076f0f22360565567e2f7448a92d65456d5cdbf6",
     "tests/Serverbound.Tests/ServerSkillTests.cs": "edf63c590bc22b8090d548a2b61142afc51f43f7c5ac153f9b0b8c575a277095",
     "tests/Serverbound.Tests/Serverbound.Tests.csproj": "427ee0130001861f3185147aa075f11609fb784bcb438b7872ba0162db0e4c2a",
     "tests/Serverbound.Tests/SimulationTests.cs": "836425e0966be8d52d0a81833459c63167aa8487aad42ac1d00b469bcd8bf303",
@@ -94,8 +95,8 @@
     "tests/Serverbound.Tests/VcpSpawnTests.cs": "0a54ab718b2dc92409f93c2a51ee4a5bbc2f8b52bdfea3a50542ff3710cca242",
     "tests/Serverbound.Tests/packages.lock.json": "0418756634a2618a964b98cbd036d46b22f0c40bf287f12b80d623ebabb6c958"
   },
-  "sourceSha256": "be37533318d33bd622a570867f3f396f97eb19671ccbd9c03131c6ffe2bc460c",
-  "dllSha256": "bcb85f49cb2be4ac8871cfe106f106f6c58d696bb05bee5ac25a3129c871de68",
+  "sourceSha256": "6944e3ddaf93e0d7548463ad394c0e7a33ebcd2cce4c8b6cefd441ffa8f5da60",
+  "dllSha256": "4b1b1297346bb901fb8e58188aba109d833bf6ba53783bf90a8d0a80ff21a680",
   "inputs": {
     "client/Managed/Assembly-CSharp.dll": "91beaf1a58b13a73c7879bab52c69102453ae3c58e5dd3aaef6fc5e3eae141e2",
     "client/Managed/assembly_googleanalytics.dll": "6dea46d7712bc78604d311ce6bceb82d25905d7a035e7b7506777e8a41d09d6b",
@@ -383,21 +384,21 @@
     "ValheimCommunityPatch.dll": "d429a728c9d44a258504e5170f4b6f45806e0141c9bb2657007c7543816d8de2",
     "Jotunn.dll": "14ec62013295ba8c7f01fd4548b4fbccfd7c3947feb1b1a813f291ec384c72ec",
     "ValheimTune.dll": "48d407b7cf76b0767aad259c89bfbd2058c8a09eb214ea7079d1363aee8b9c55",
-    "CrossModCompat.dll": "2e951274afe04b35d6473b449b881dd6927cda7ee112c55d5340248b7e7d8ddc",
+    "CrossModCompat.dll": "f526e8fba2529c140a3b2e0e6a4f30a6e06977e01ba21b1a6b6d79506dd8089d",
     "OdinShip.dll": "976803bf829eb3e7abd258bdda28a2c9c309483ff6f2ba3bbcad1452cd9ca5de"
   },
   "offlineTests": {
     "client": 48,
-    "server": 106
+    "server": 108
   },
   "cleanRebuildIdentical": true,
   "coordinatedCrossModCompat": {
     "pluginGUID": "CrossModCompat",
-    "version": "1.0.1",
-    "commit": "d58da9bcccd2f5268e9667521934b0117baa1012",
-    "sha256": "2e951274afe04b35d6473b449b881dd6927cda7ee112c55d5340248b7e7d8ddc",
-    "sourceSha256": "d2fcd97195db1981a0d4f34ca95bf15bf7d5bb1d2912ef527eb93afa1ed2bc6a",
-    "packageSha256": "3e0152f713f20b1a8580ebc8b1e9f90596763e929b96aa47b4619c32ff14b8e7"
+    "version": "1.0.2",
+    "commit": "f8ab15190d6744e0ed18b099d1902cd1bdb46e31",
+    "sha256": "f526e8fba2529c140a3b2e0e6a4f30a6e06977e01ba21b1a6b6d79506dd8089d",
+    "sourceSha256": "f2ea65230fff9a9228cbe82d09fb05eb5743307423bf5ddbd0ae5a621088b061",
+    "packageSha256": "a4eff13da2dde37245c567fb84926557931f5f71e762d4beeb7fcaf05a5bc07c"
   },
   "nativeStartup": [
     {
@@ -406,7 +407,7 @@
       "exitCode": 0,
       "initialConfigSha256": "0a7926d150af24306ab1d1713a8524726018671fad649767dcbe6c6cd66e5d2f",
       "retiredSettingsRemoved": true,
-      "dllSha256": "bcb85f49cb2be4ac8871cfe106f106f6c58d696bb05bee5ac25a3129c871de68",
+      "dllSha256": "4b1b1297346bb901fb8e58188aba109d833bf6ba53783bf90a8d0a80ff21a680",
       "runtimeInputs": {
         "config/__valheimmods.ValPerfMonitor.Early.cfg": "348b1eb384f1bcf4cbbaccbb6368d8e12af485ee8648f9ae3c002b14c17ddc33",
         "config/_shudnal.ConditionalConfigSync.cfg": "00179f7f054304181ae7f47317f56c783c27aba039029afd392ce390e6a27460",
@@ -476,7 +477,7 @@
         "config/org.bepinex.plugins.conversionsizespeed.cfg": "e32cb6872b2d6e517f6d8fec58f5e5d0d40aaee3731b1939c8cc7dec4f9446f8",
         "config/org.bepinex.plugins.network.cfg": "f5bbddcccd7c5c1fadbe87c7265e99a0b7963fce83a006332c8246bbd602fe92",
         "config/org.bepinex.plugins.spearfishing.cfg": "4757ed4f4ff78d684c98e78f446f5001d808b2bb4001dea1491012d5c1abc117",
-        "config/org.serverbound.valheim.cfg": "8f7bde96e0129b655b1efb9caf63d255d11652a5a9cb880a3d9e5e51282cfd56",
+        "config/org.serverbound.valheim.cfg": "79d1ca69c89928090177476fbe9198d6253b07553ee54313d7412e8520fccd60",
         "config/QualityGlowFix.cfg": "cb16f14f2bdb5635c3a70500f712396e6c6a92b831387613312e7c0bbd7442eb",
         "config/Raelaziel.OdinArchitect.cfg": "c10c013d4ba84dbfd6ebb87f358859848c0cf77464e5538e8e21c6ebdb1eebbc",
         "config/redseiko.valheim.pseudonym.cfg": "b3e2c363443cf947ba909ddac4f4caeae5cbc77a1ba78f2e616984dc0d9827f8",
@@ -514,9 +515,9 @@
         "core/Mono.Cecil.Rocks.dll": "54ac539fb5ddc8b44c0e9acd0fcb7324f89d1a072edf8ebc1b06dd691e3d3927",
         "core/MonoMod.RuntimeDetour.dll": "40e49bb314391cd7bddc2644f8553eeba92c194b940836b103df16955c464e0c",
         "core/MonoMod.Utils.dll": "9d1495f147ac93c4f81f84538c1a326e8f8a6aefc78d6289d798f3ce1162c5e9",
-        "plugins/Serverbound/Serverbound.dll": "bcb85f49cb2be4ac8871cfe106f106f6c58d696bb05bee5ac25a3129c871de68"
+        "plugins/Serverbound/Serverbound.dll": "4b1b1297346bb901fb8e58188aba109d833bf6ba53783bf90a8d0a80ff21a680"
       },
-      "logSha256": "abfa50be8ed77f6c29df5605bb0445f34fef22c00af79263fa0aa1ecf925009d"
+      "logSha256": "ec90d5d26e0c1ceb49181065d97e47e7ce8751d2914b2fc0a34ad194cc1813a0"
     },
     {
       "role": "smoke-skills",
@@ -524,7 +525,7 @@
       "exitCode": 0,
       "initialConfigSha256": "0a7926d150af24306ab1d1713a8524726018671fad649767dcbe6c6cd66e5d2f",
       "retiredSettingsRemoved": true,
-      "dllSha256": "bcb85f49cb2be4ac8871cfe106f106f6c58d696bb05bee5ac25a3129c871de68",
+      "dllSha256": "4b1b1297346bb901fb8e58188aba109d833bf6ba53783bf90a8d0a80ff21a680",
       "runtimeInputs": {
         "config/__valheimmods.ValPerfMonitor.Early.cfg": "348b1eb384f1bcf4cbbaccbb6368d8e12af485ee8648f9ae3c002b14c17ddc33",
         "config/_shudnal.ConditionalConfigSync.cfg": "00179f7f054304181ae7f47317f56c783c27aba039029afd392ce390e6a27460",
@@ -594,7 +595,7 @@
         "config/org.bepinex.plugins.conversionsizespeed.cfg": "e32cb6872b2d6e517f6d8fec58f5e5d0d40aaee3731b1939c8cc7dec4f9446f8",
         "config/org.bepinex.plugins.network.cfg": "f5bbddcccd7c5c1fadbe87c7265e99a0b7963fce83a006332c8246bbd602fe92",
         "config/org.bepinex.plugins.spearfishing.cfg": "4757ed4f4ff78d684c98e78f446f5001d808b2bb4001dea1491012d5c1abc117",
-        "config/org.serverbound.valheim.cfg": "8f7bde96e0129b655b1efb9caf63d255d11652a5a9cb880a3d9e5e51282cfd56",
+        "config/org.serverbound.valheim.cfg": "79d1ca69c89928090177476fbe9198d6253b07553ee54313d7412e8520fccd60",
         "config/QualityGlowFix.cfg": "cb16f14f2bdb5635c3a70500f712396e6c6a92b831387613312e7c0bbd7442eb",
         "config/Raelaziel.OdinArchitect.cfg": "c10c013d4ba84dbfd6ebb87f358859848c0cf77464e5538e8e21c6ebdb1eebbc",
         "config/redseiko.valheim.pseudonym.cfg": "b3e2c363443cf947ba909ddac4f4caeae5cbc77a1ba78f2e616984dc0d9827f8",
@@ -634,9 +635,9 @@
         "core/MonoMod.Utils.dll": "9d1495f147ac93c4f81f84538c1a326e8f8a6aefc78d6289d798f3ce1162c5e9",
         "plugins/ImpactfulSkills/ImpactfulSkills.dll": "a5041a00113442866221355322ad7be2f6695739dc996a15e33a476bb72943b8",
         "plugins/Jotunn/Jotunn.dll": "14ec62013295ba8c7f01fd4548b4fbccfd7c3947feb1b1a813f291ec384c72ec",
-        "plugins/Serverbound/Serverbound.dll": "bcb85f49cb2be4ac8871cfe106f106f6c58d696bb05bee5ac25a3129c871de68"
+        "plugins/Serverbound/Serverbound.dll": "4b1b1297346bb901fb8e58188aba109d833bf6ba53783bf90a8d0a80ff21a680"
       },
-      "logSha256": "64a4c384b7af3abfd0c85162e67faa9d4eba940b438aa3d24d79eef08899b7cf"
+      "logSha256": "996dda04f560bfb09c366cab2b0af3281a3752c02985eba88e87ece2e1d18800"
     },
     {
       "role": "smoke-vcp",
@@ -644,7 +645,7 @@
       "exitCode": 0,
       "initialConfigSha256": "0a7926d150af24306ab1d1713a8524726018671fad649767dcbe6c6cd66e5d2f",
       "retiredSettingsRemoved": true,
-      "dllSha256": "bcb85f49cb2be4ac8871cfe106f106f6c58d696bb05bee5ac25a3129c871de68",
+      "dllSha256": "4b1b1297346bb901fb8e58188aba109d833bf6ba53783bf90a8d0a80ff21a680",
       "runtimeInputs": {
         "config/__valheimmods.ValPerfMonitor.Early.cfg": "348b1eb384f1bcf4cbbaccbb6368d8e12af485ee8648f9ae3c002b14c17ddc33",
         "config/_shudnal.ConditionalConfigSync.cfg": "00179f7f054304181ae7f47317f56c783c27aba039029afd392ce390e6a27460",
@@ -714,7 +715,7 @@
         "config/org.bepinex.plugins.conversionsizespeed.cfg": "e32cb6872b2d6e517f6d8fec58f5e5d0d40aaee3731b1939c8cc7dec4f9446f8",
         "config/org.bepinex.plugins.network.cfg": "f5bbddcccd7c5c1fadbe87c7265e99a0b7963fce83a006332c8246bbd602fe92",
         "config/org.bepinex.plugins.spearfishing.cfg": "4757ed4f4ff78d684c98e78f446f5001d808b2bb4001dea1491012d5c1abc117",
-        "config/org.serverbound.valheim.cfg": "8f7bde96e0129b655b1efb9caf63d255d11652a5a9cb880a3d9e5e51282cfd56",
+        "config/org.serverbound.valheim.cfg": "79d1ca69c89928090177476fbe9198d6253b07553ee54313d7412e8520fccd60",
         "config/QualityGlowFix.cfg": "cb16f14f2bdb5635c3a70500f712396e6c6a92b831387613312e7c0bbd7442eb",
         "config/Raelaziel.OdinArchitect.cfg": "c10c013d4ba84dbfd6ebb87f358859848c0cf77464e5538e8e21c6ebdb1eebbc",
         "config/redseiko.valheim.pseudonym.cfg": "b3e2c363443cf947ba909ddac4f4caeae5cbc77a1ba78f2e616984dc0d9827f8",
@@ -753,10 +754,10 @@
         "core/MonoMod.RuntimeDetour.dll": "40e49bb314391cd7bddc2644f8553eeba92c194b940836b103df16955c464e0c",
         "core/MonoMod.Utils.dll": "9d1495f147ac93c4f81f84538c1a326e8f8a6aefc78d6289d798f3ce1162c5e9",
         "plugins/Jotunn/Jotunn.dll": "14ec62013295ba8c7f01fd4548b4fbccfd7c3947feb1b1a813f291ec384c72ec",
-        "plugins/Serverbound/Serverbound.dll": "bcb85f49cb2be4ac8871cfe106f106f6c58d696bb05bee5ac25a3129c871de68",
+        "plugins/Serverbound/Serverbound.dll": "4b1b1297346bb901fb8e58188aba109d833bf6ba53783bf90a8d0a80ff21a680",
         "plugins/ValheimCommunityPatch/ValheimCommunityPatch.dll": "d429a728c9d44a258504e5170f4b6f45806e0141c9bb2657007c7543816d8de2"
       },
-      "logSha256": "e672396f47f1f84ace1f78beba9d64a2c5f9c0c0f6d859c378329bca2276c8a4"
+      "logSha256": "ec49cafa25fbb93b87e1a7a47210e89b2b2e854a389c424a70f3f44d716cdf49"
     },
     {
       "role": "smoke-profile",
@@ -764,7 +765,7 @@
       "exitCode": 0,
       "initialConfigSha256": "83e2ed23b31cf09d765316e1decd1176536320744b0633a7f0c2105bc7c4a1c7",
       "retiredSettingsRemoved": true,
-      "dllSha256": "bcb85f49cb2be4ac8871cfe106f106f6c58d696bb05bee5ac25a3129c871de68",
+      "dllSha256": "4b1b1297346bb901fb8e58188aba109d833bf6ba53783bf90a8d0a80ff21a680",
       "runtimeInputs": {
         "config/__valheimmods.ValPerfMonitor.Early.cfg": "348b1eb384f1bcf4cbbaccbb6368d8e12af485ee8648f9ae3c002b14c17ddc33",
         "config/_shudnal.ConditionalConfigSync.cfg": "00179f7f054304181ae7f47317f56c783c27aba039029afd392ce390e6a27460",
@@ -805,12 +806,13 @@
         "config/com.ValheimModding.NewtonsoftJsonDetector.cfg": "3732e176135341a59635f81b9d708ad43a314648b661936865e97fdaf7b1e33c",
         "config/com.ValheimModding.YamlDotNetDetector.cfg": "952b290bd201ed95ea8a733eae836eaeacc11d2e18f09de67a80d3b3ed48a351",
         "config/communityfixes.valheim.bluebrazier.nsslf.cfg": "8c46038251862b1313b4b7bd4513c89f36226bebbd0713427050062696c4ff56",
-        "config/CrossModCompat.cfg": "3d4dc471ce47572ffaee6b360c474929817f5d92232c8a44724940e2bdbffedc",
+        "config/CrossModCompat.cfg": "fc1813a8095848b4f110117cf34256388c163bedceccf5e3f5ec390ca9c9eece",
         "config/DeepNorthCompat.cfg": "41a64e501c5f82784ed6d14fdc7c0aefef9a964f50ca9baf38a63d3bb6dab995",
         "config/DeepNorthCompat.Diagnostics.VpoWaterProbe.cfg": "a6710447ad6dfb6dad6f04decd90ca5d52550a144ec742978df2962c19a1e05a",
         "config/dev.crystal.properportals.cfg": "e0f097f44c657b3eaddc5ea75150c8fc924f71053fb317dc308179e3cf998bf0",
         "config/dev.local.valheimvisualenhanced.cfg": "9e352db582c903887fd7850182e064475bf87131a1c4739b3985225bb19bf95a",
         "config/dev.ontrigger.vpo.cfg": "1403f411f9f567a3787126f1d5f43052f47ef0865da31e121b26ff848f320cc5",
+        "config/DiagLayer.cfg": "6cd004bb0742e729ea5ef30f64412c23e0af10d79afd99de48f04d06a546b7a8",
         "config/digitalroot.betterwisps.cfg": "091e92c0b2d18c83f146401b3fab7c759362f65f63578682d2b14df9bc24c07d",
         "config/digitalroot.mods.heightmapunlimitedjvl.cfg": "1b4ec8e6bb0cfacb3840a2559fc5af85c809724652df25999d7b1f0a66376e55",
         "config/digitalroot.mods.maxdungeonrooms.cfg": "06f837dd3c2e2e90ec0491fa8d91377164b4233d7fd2dd4711114b8215fc3a48",
@@ -837,7 +839,7 @@
         "config/org.bepinex.plugins.conversionsizespeed.cfg": "e32cb6872b2d6e517f6d8fec58f5e5d0d40aaee3731b1939c8cc7dec4f9446f8",
         "config/org.bepinex.plugins.network.cfg": "f5bbddcccd7c5c1fadbe87c7265e99a0b7963fce83a006332c8246bbd602fe92",
         "config/org.bepinex.plugins.spearfishing.cfg": "4757ed4f4ff78d684c98e78f446f5001d808b2bb4001dea1491012d5c1abc117",
-        "config/org.serverbound.valheim.cfg": "552a909b14c1b6fa2d732d821b491d84a2d3d54dba89c96d83f61639b5b4e330",
+        "config/org.serverbound.valheim.cfg": "c0a7b24a8281a4a421beefaa2e0b6687b521ac37aeb777dbd12dd96dc60dcb34",
         "config/QualityGlowFix.cfg": "cb16f14f2bdb5635c3a70500f712396e6c6a92b831387613312e7c0bbd7442eb",
         "config/Raelaziel.OdinArchitect.cfg": "c10c013d4ba84dbfd6ebb87f358859848c0cf77464e5538e8e21c6ebdb1eebbc",
         "config/redseiko.valheim.pseudonym.cfg": "b3e2c363443cf947ba909ddac4f4caeae5cbc77a1ba78f2e616984dc0d9827f8",
@@ -877,7 +879,7 @@
         "core/MonoMod.Utils.dll": "9d1495f147ac93c4f81f84538c1a326e8f8a6aefc78d6289d798f3ce1162c5e9",
         "DumpedAssemblies/valheim_server/AzuCraftyBoxes.dll": "1e76bf579108e44e9f2c7add869f982b3e0a8b9df96620269f501aa245d863f0",
         "DumpedAssemblies/valheim_server/Backpacks.dll": "7743a7b6d6dee9b2cad4596d24e608cac9fcd5667772ba0971df7fd14058dcab",
-        "DumpedAssemblies/valheim_server/CrossModCompat.dll": "30facd3dbca31a8a24bb8cd2858d51abef03419aa8ccd2632d2fe4dbe9c81654",
+        "DumpedAssemblies/valheim_server/CrossModCompat.dll": "fa7978f89876331522172a2b10c54d6e8376e39af45f4ed35f7273fddbd1ab2c",
         "DumpedAssemblies/valheim_server/MagicRevamp.dll": "b3dd71dbdcef961735526196066a31ece91e155dceb0aaa72537bdac1a9e057f",
         "DumpedAssemblies/valheim_server/MyLittleUI.dll": "b6b2b4b0c61284ef12594531e2ca9c9625a8817e6f5841be70907c21057cb3cb",
         "DumpedAssemblies/valheim_server/QuickStackStore.dll": "64d01a570e1da617b27d512f9a553444bd692eb313594c024541951bb56a5496",
@@ -914,7 +916,7 @@
         "plugins/BetterUI_ForeverMaintained-BetterUI_ForeverMaintained/BetterUI.dll": "45af695beb9bf2bf71c315e5a326aeadc97a1100c5a24175d9ee8c1360bb38cd",
         "plugins/blacks7ar-MagicRevamp/MagicRevamp.dll": "b8bd009ed03eef3bb388ed603474c45f70339db275564d28eab6a2a4abf0e385",
         "plugins/ComfyMods-Pseudonym/Pseudonym.dll": "489de93e726c24e0d76e6706502bc063319e2acbac0d582b72c037f4f6feb0c6",
-        "plugins/CrossModCompat/CrossModCompat.dll": "2e951274afe04b35d6473b449b881dd6927cda7ee112c55d5340248b7e7d8ddc",
+        "plugins/CrossModCompat/CrossModCompat.dll": "f526e8fba2529c140a3b2e0e6a4f30a6e06977e01ba21b1a6b6d79506dd8089d",
         "plugins/Digitalroot-Better_Wisps/Digitalroot.Valheim.BetterWisps.dll": "10269980e57602bdd4ddc86bde70ccaedc668b17eb09826e37c368607b446541",
         "plugins/Digitalroot-Digitalroots_Slope_Combat_Assistance/Digitalroot.SlopeCombatAssistance.dll": "8c3555b4d34e7e6a47c439e552e068a69744757601dca36c71103cc863219ca3",
         "plugins/Digitalroot-Heightmap_Unlimited_JvL/Digitalroot.HeightmapUnlimitedJvL.dll": "f7c2c869ca3cae30309d657984197b700c9e541c6c18d264ae8e422a9969d4a9",
@@ -954,7 +956,7 @@
         "plugins/Pumpkin-ValheimVisualEnhanced/ValheimVisualEnhanced/ValheimVisualEnhanced.dll": "7ab45ba3a294c82e759dab24cf47f3529bb891efcd6a882d7b302657331e8d21",
         "plugins/RustyMods-UsefulPaths/UsefulPaths.dll": "bfba84d4aea9860f48265321c9be07b2602f8c735caaa57eb60b662a511efce3",
         "plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll": "7054fe6c688a5c2885135b64f1079478c0547e0dca4fe9e92fd11971edf59879",
-        "plugins/Serverbound/Serverbound.dll": "bcb85f49cb2be4ac8871cfe106f106f6c58d696bb05bee5ac25a3129c871de68",
+        "plugins/Serverbound/Serverbound.dll": "4b1b1297346bb901fb8e58188aba109d833bf6ba53783bf90a8d0a80ff21a680",
         "plugins/shudnal-ConditionalConfigSync/ConditionalConfigSync.dll": "9e3aa79de10b31a4ee06e7cd94faf46d87b3bf3ec64ea3d15b07a396836f8b8a",
         "plugins/shudnal-ConditionalConfigSync/ConditionalConfigSync.Plugin.dll": "9aa35c2ce769dfefb01bcdec77cf2c64227ce7c41b995a2b982516449c18290f",
         "plugins/shudnal-ConfigurationManager/ConfigurationManager.dll": "63ae91aaa4e44e231dbc297509f3d2172d079bd50a49b82fbc37d8215ee2720d",
@@ -964,6 +966,7 @@
         "plugins/Smoothbrain-ComfortTweaks/ComfortTweaks.dll": "ab6e31f25c37bbb4da04401f1310619fdd5dfbdbd40f6e852a47c35dab5183b6",
         "plugins/Smoothbrain-ConversionSizeAndSpeed/ConversionSizeSpeed.dll": "e82b656f0fcc42350ab6f7b10bd38cb26b7d8cfe65ecc4ffd1b4a49d1a98cc9f",
         "plugins/Smoothbrain-Network/Network.dll": "e4400a2f4e3d7dd96b11add578d0dc5ccab0b2ca08dd88a85c2b9778941ebb94",
+        "plugins/Talent-DiagLayer/DiagLayer/DiagLayer.dll": "06a2c1a5d79ac52283d57bdd4729e5f08ab6dd6e86f2ef38fb10da5a8464d294",
         "plugins/TastyChickenLegs-BlastFurnaceTakesAll/BlastFurnaceTakesAll.dll": "1fa1b33aa6f6d340043cb5fb5385350f82cfe670780aeb434cee42ba02f0b027",
         "plugins/TastyChickenLegs-NoSmokeStayLit/NoSmokeStayLit.dll": "59f3f524ccf88d36fc35a634dddcb2e895301dffd37e0ffbfa7aa2d560895ad2",
         "plugins/turbero-ForsakenPowersPlusRemastered/ForsakenPowersPlusRemastered.dll": "fc06f7d19c24bf6aae8e060ce7b8cdc0501103412b698c7d3210ab952beefda4",
@@ -977,12 +980,12 @@
         "plugins/ZenDragon-Zen_ModLib/Zen.ModLib.dll": "aceb707b5d249498155e319464ea33683b83d7d94c647b720cceeb208e86601a",
         "plugins/ZenDragon-ZenCombat/ZenCombat.dll": "2a499b41261b10be7c40338c2c9de6335d2a9228f15a35a5a32ed2427601421d"
       },
-      "logSha256": "a45907070106bf21116ba60a3a4814d9a078d9b1030736c94cac8da990062938"
+      "logSha256": "bd772afee5726cc99e729510afa2dddb95de75aa8d687957c05fc76d0d819605"
     }
   ],
   "multiplayerAccepted": false,
   "performanceMeasured": false,
-  "releaseScope": "Serverbound 0.1.29 release with incomplete multiplayer and performance acceptance",
+  "releaseScope": "Serverbound 0.1.30 release with incomplete multiplayer and performance acceptance",
   "followUp": [
     "Multiplayer acceptance matrix",
     "Extended multiplayer and optional-mod performance acceptance"

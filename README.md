@@ -82,13 +82,13 @@ Settings are local, are not synchronized, and require a restart. The generated c
 | MaxObjectsPerFrame / MaxObjects | 100 | More objects load areas sooner but can lengthen frames. |
 | Performance / MaxZonesPerTick | 1 | Shared new-zone budget across players. Zero removes the limit. |
 | Performance / ServerTargetFps | 60 | Frame target; actual rate depends on CPU headroom. Zero keeps the game's target. |
-| Performance / SendIntervalMs | 100 | World-send interval in milliseconds. Zero keeps existing scheduling. |
+| Performance / SendIntervalMs | 100 | World-send interval in milliseconds. Zero keeps existing scheduling. Ignored if another mod already replaces world sending. |
 | Performance / MaxCatchUpMs | 100 | Fixed-step catch-up cap. Under load, a cap can slow game time. Zero keeps the engine setting. |
 | Server / UnityJobWorkers | 8 | Worker-count cap. Zero leaves the count alone. |
-| Networking / Enabled | true | Queue and Steam send-rate settings. Disable when another mod owns these. |
+| Networking / Enabled | true | Queue and Steam send-rate settings. Each one is skipped if another mod already sets it. |
 | Networking / QueueSizeKB | 48 | Per-peer queued world data. Larger queues can increase latency. |
 
-Choose one owner for overlapping networking and simulation settings.
+Serverbound leaves world sending, the send queue limit and the Steam send rate alone if another mod already changes them, and the log says which of its settings were skipped. Choose one owner for any other overlapping simulation settings.
 
 ## Troubleshooting
 

@@ -43,17 +43,36 @@ namespace Serverbound.Features
 			SendZDOs sends nothing to a peer while more than 10 KB is queued for it, and otherwise sends
 			at most 10 KB minus what is queued. It runs 20 times a second, so ~200 KB/s per player at
 			best. Both uses of the constant are replaced by the configured size.
+
+			Other mods raise the same limit. Runs last, so if one already replaced the constants we
+			leave theirs alone instead of both claiming it.
 		*/
 		{
 			private static readonly MethodInfo queueSize = AccessTools.Method(typeof(Networking), nameof(QueueSize));
 
+			// Whether QueueSizeKB is the limit SendZDOs actually uses. The stats only mean something then.
+			internal static bool s_applied;
+
+			// The transpiler reruns every time another mod patches SendZDOs, so only log when the answer changes.
+			private static string s_reported;
+
+			[HarmonyPriority(Priority.Last)]
 			static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
 			{
 				List<CodeInstruction> codes = new List<CodeInstruction>(instructions);
 				int found = codes.Count(code => code.LoadsConstant(VanillaQueueSize));
-				if (found != 2)
+				s_applied = found == 2;
+				if (!s_applied)
 				{
-					Plugin.logger.LogWarning($"{__originalMethod.DeclaringType.Name}.{__originalMethod.Name}: found {found} send queue limit(s), expected 2. The game changed this method; it was left unchanged and the patch needs reviewing.");
+					string method = $"{__originalMethod.DeclaringType.Name}.{__originalMethod.Name}";
+					if (PatchProcessor.GetOriginalInstructions(__originalMethod).Count(code => code.LoadsConstant(VanillaQueueSize)) != 2)
+					{
+						Report($"{method}: found {found} send queue limit(s), expected 2. The game changed this method; it was left unchanged and the patch needs reviewing.", warning: true);
+					}
+					else
+					{
+						Report($"Networking: another mod already sets the send queue limit in {method}, so QueueSizeKB and the send queue stats aren't used.");
+					}
 					return codes;
 				}
 				for (int i = 0; i < codes.Count; i++)
@@ -66,7 +85,25 @@ namespace Serverbound.Features
 						codes[i] = call;
 					}
 				}
+				Report($"Networking: send queue {QueueSize() / 1024} KB per player");
 				return codes;
+			}
+
+			private static void Report(string message, bool warning = false)
+			{
+				if (message == s_reported)
+				{
+					return;
+				}
+				s_reported = message;
+				if (warning)
+				{
+					Plugin.logger.LogWarning(message);
+				}
+				else
+				{
+					Plugin.logger.LogInfo(message);
+				}
 			}
 
 			static void Prefix(ZDOMan.ZDOPeer peer, bool flush)
@@ -80,15 +117,52 @@ namespace Serverbound.Features
 		/*
 			Valheim sets Steam's send rate to exactly 150 KB/s per connection here. Set the configured
 			range after it. Crossplay (PlayFab) connections do not use this setting.
+
+			Other mods set this range too. Runs last, and if the range is no longer Valheim's (and not
+			ours from an earlier call) somebody else owns it, so we leave it alone.
 		*/
 		{
+			private const int VanillaSendRate = 153600;
+			private static bool s_yieldLogged;
+
+			[HarmonyPriority(Priority.Last)]
 			static void Postfix()
 			{
 				int max = Configuration.networkSendRateMaxKB.Value * 1024;
 				int min = Math.Min(Configuration.networkSendRateMinKB.Value * 1024, max);
+				int currentMin = GetSteamConfig(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_SendRateMin);
+				int currentMax = GetSteamConfig(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_SendRateMax);
+				if (currentMin == min && currentMax == max)
+				{
+					return;
+				}
+				if (currentMin != VanillaSendRate || currentMax != VanillaSendRate)
+				{
+					if (!s_yieldLogged)
+					{
+						s_yieldLogged = true;
+						Plugin.logger.LogInfo($"Networking: another mod already set Steam's send rate to {currentMin / 1024}-{currentMax / 1024} KB/s, so SteamSendRateMinKB and SteamSendRateMaxKB aren't used.");
+					}
+					return;
+				}
 				SetSteamConfig(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_SendRateMin, min);
 				SetSteamConfig(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_SendRateMax, max);
-				Plugin.logger.LogInfo($"Networking: Steam send rate {min / 1024}-{max / 1024} KB/s, send queue {QueueSize() / 1024} KB per player");
+				Plugin.logger.LogInfo($"Networking: Steam send rate {min / 1024}-{max / 1024} KB/s");
+			}
+
+			private static int GetSteamConfig(ESteamNetworkingConfigValue key)
+			{
+				GCHandle handle = GCHandle.Alloc(0, GCHandleType.Pinned);
+				try
+				{
+					ulong size = sizeof(int);
+					SteamGameServerNetworkingUtils.GetConfigValue(key, ESteamNetworkingConfigScope.k_ESteamNetworkingConfig_Global, IntPtr.Zero, out _, handle.AddrOfPinnedObject(), ref size);
+					return (int)handle.Target;
+				}
+				finally
+				{
+					handle.Free();
+				}
 			}
 
 			private static void SetSteamConfig(ESteamNetworkingConfigValue key, int value)
@@ -125,7 +199,7 @@ namespace Serverbound.Features
 			public static void Record(ZNetPeer peer, bool flush)
 			{
 				int minutes = Configuration.networkStatsMinutes.Value;
-				if (minutes <= 0 || flush || peer == null || peer.m_socket == null)
+				if (minutes <= 0 || !ZDOMan_SendZDOs_Patch.s_applied || flush || peer == null || peer.m_socket == null)
 				{
 					return;
 				}
