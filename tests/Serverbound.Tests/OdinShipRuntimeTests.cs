@@ -220,7 +220,7 @@ internal static class OdinShipRuntimeTests
             Check(scene.View.GetZDO().GetString("shipName") == new string('A', 30), "vendor name sanitization was changed");
             Check(scene.Messages.Count(message => message.Name == "OnCustomizationChanged") == 1
                 && scene.Messages.Single(message => message.Name == "OnCustomizationChanged").Target == 900,
-                "Serverbound added a rename visual broadcast instead of leaving it to DeepNorthCompat");
+                "Serverbound added a rename visual broadcast instead of leaving it to CrossModCompat");
             Check(scene.Messages.Count(message => message.Name == ResultRpc && message.Target == 100 && (bool)message.Args[1]) == 1,
                 "accepted rename did not return one result");
             var reply = scene.Messages.Single(message => message.Name == ResultRpc);

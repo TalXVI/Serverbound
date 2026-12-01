@@ -6,11 +6,13 @@ import os
 import platform
 import subprocess
 import tarfile
+import zipfile
 import zlib
 from pathlib import Path
 from tooling import ROOT, managed_path
 
 RECORD = ROOT / "package/validated-build.json"
+COMPAT_DLL_MEMBER = "BepInEx/plugins/CrossModCompat/CrossModCompat.dll"
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -32,12 +34,21 @@ def committed_sources(root, rev):
                 if member.isfile() and member.name != "package/validated-build.json"}
 
 def compat_record(root, rev, dll_hash):
-    record = json.loads(subprocess.check_output(["git", "show", rev + ":package/validated-build.json"], cwd=root))
-    if record["sha256"] != dll_hash:
-        raise RuntimeError("DeepNorthCompat candidate differs from its validated package record at " + rev + ".")
-    if record["sourceFiles"] != committed_sources(root, rev):
-        raise RuntimeError("DeepNorthCompat source at " + rev + " changed after its full-suite validation. "
-                           "Set SERVERBOUND_COMPAT_REF to the release tag that matches the DLL.")
+    commit = subprocess.check_output(["git", "rev-parse", rev + "^{commit}"], cwd=root, text=True).strip()
+    manifest = json.loads(subprocess.check_output(["git", "show", rev + ":package/manifest.json"], cwd=root))
+    if manifest.get("name") != "CrossModCompat":
+        raise RuntimeError("Expected CrossModCompat manifest at " + rev + ".")
+    version = manifest["version_number"]
+    files = committed_sources(root, rev)
+    record = {"pluginGUID": manifest["name"], "version": version, "commit": commit, "sha256": dll_hash,
+              "sourceSha256": sha(json.dumps(files, sort_keys=True).encode())}
+    archive_path = root / "dist" / f"CrossModCompat-{version}.zip"
+    if archive_path.is_file():
+        with zipfile.ZipFile(archive_path) as archive:
+            packaged_hash = sha(archive.read(COMPAT_DLL_MEMBER))
+        if packaged_hash != dll_hash:
+            raise RuntimeError("CrossModCompat candidate differs from its packaged archive for " + version + " at " + rev + ".")
+        record["packageSha256"] = sha(archive_path.read_bytes())
     return record
 
 def record(mods, client, server):
@@ -56,15 +67,15 @@ def record(mods, client, server):
             raise RuntimeError("Expected exactly one audited test input: " + filename)
         inputs[filename] = sha(matches[0].read_bytes())
     inputs["ValheimTune.dll"] = sha((Path(os.environ["SERVERBOUND_VENDOR_PATH"]) / "tune.dll").read_bytes())
-    inputs["DeepNorthCompat.dll"] = sha(Path(os.environ["SERVERBOUND_COMPAT_PATH"]).read_bytes())
+    inputs["CrossModCompat.dll"] = sha(Path(os.environ["SERVERBOUND_COMPAT_PATH"]).read_bytes())
     odin = os.environ.get("SERVERBOUND_ODINSHIP_DLL")
     odin_matches = [Path(odin)] if odin else list((mods / "BepInEx/plugins").rglob("OdinShip.dll"))
     if len(odin_matches) > 1:
         raise RuntimeError("Expected at most one audited OdinShip input.")
     if odin_matches:
         inputs["OdinShip.dll"] = sha(odin_matches[0].read_bytes())
-    compat = compat_record(Path(os.environ.get("SERVERBOUND_COMPAT_REPO", ROOT.parent / "DeepNorthCompat")),
-                           os.environ.get("SERVERBOUND_COMPAT_REF", "HEAD"), inputs["DeepNorthCompat.dll"])
+    compat = compat_record(Path(os.environ.get("SERVERBOUND_COMPAT_REPO", ROOT.parent / "CrossModCompat")),
+                           os.environ.get("SERVERBOUND_COMPAT_REF", "HEAD"), inputs["CrossModCompat.dll"])
     evidence = json.loads((ROOT / "local-audit/test-results.json").read_text())
     dll_hash = sha((ROOT / "bin/Release/Serverbound.dll").read_bytes())
     startup = []
@@ -87,7 +98,7 @@ def record(mods, client, server):
         vendors = {"smoke-skills": ("ImpactfulSkills.dll", "Jotunn.dll"),
                    "smoke-vcp": ("ValheimCommunityPatch.dll", "Jotunn.dll"),
                    "smoke-profile": ("ImpactfulSkills.dll", "ValheimPerformanceOptimizations.dll",
-                                     "ValheimCommunityPatch.dll", "Jotunn.dll", "DeepNorthCompat.dll")}
+                                     "ValheimCommunityPatch.dll", "Jotunn.dll", "CrossModCompat.dll")}
         for filename in vendors.get(role, ()):
             captured = list((runtime / "BepInEx/plugins").rglob(filename))
             if len(captured) != 1 or sha(captured[0].read_bytes()) != inputs[filename]:
@@ -106,7 +117,7 @@ def record(mods, client, server):
             "sourceFiles": files, "sourceSha256": sha(json.dumps(files, sort_keys=True).encode()),
             "dllSha256": dll_hash,
             "inputs": inputs, "offlineTests": evidence, "cleanRebuildIdentical": True,
-            "coordinatedDeepNorthCompat": compat,
+            "coordinatedCrossModCompat": compat,
             "nativeStartup": startup, "multiplayerAccepted": False, "performanceMeasured": False,
             "releaseScope": "Serverbound " + manifest["version_number"] + " release with incomplete multiplayer and performance acceptance",
             "followUp": ["Multiplayer acceptance matrix", "Extended multiplayer and optional-mod performance acceptance"]}

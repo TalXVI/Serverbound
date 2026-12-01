@@ -565,6 +565,75 @@ internal static class CoreRegressionTests
             Check(!HasCoreHooks(), "a runtime mismatch retained Core until another startup");
             Check(Harmony.GetPatchInfo(target)!.Transpilers.Any(p => p.owner == scene.Fixture.Id), "Core rollback removed the foreign transpiler");
         });
+
+        Case("CookingStation crafter rewrite guards both ID and name and rejects partial shapes", scene =>
+        {
+            MethodInfo spawn = AccessTools.Method(typeof(CookingStation), "SpawnItem");
+            FieldInfo localPlayer = AccessTools.Field(typeof(Player), nameof(Player.m_localPlayer));
+            MethodInfo getPlayerId = AccessTools.Method(typeof(Player), nameof(Player.GetPlayerID));
+            MethodInfo getPlayerName = AccessTools.Method(typeof(Player), nameof(Player.GetPlayerName));
+            MethodInfo getUid = AccessTools.Method(typeof(ZNet), nameof(ZNet.GetUID));
+            MethodInfo safePeerId = AccessTools.Method(typeof(ServerSafe), nameof(ServerSafe.LocalPlayerPeerID));
+            MethodInfo safeName = AccessTools.Method(typeof(ServerSafe), nameof(ServerSafe.LocalPlayerName));
+
+            try
+            {
+                CoreVerification.Begin();
+                List<CodeInstruction> rewritten = ServerSafe.NullSafeCookingCrafter(PatchProcessor.GetOriginalInstructions(spawn), spawn).ToList();
+                Check(!CoreVerification.Failed, "real CookingStation.SpawnItem failed crafter verification");
+                Check(rewritten.Any(c => c.Calls(safeName)) && !rewritten.Any(c => c.Calls(getUid)),
+                    "CookingStation.SpawnItem kept an unguarded crafter read");
+                if (PatchProcessor.GetOriginalInstructions(spawn).Any(c => c.Calls(getUid)))
+                    Check(rewritten.Any(c => c.Calls(safePeerId)), "1.0.32 CookingStation.SpawnItem did not guard ZNet.GetUID");
+
+                Player? previousPlayer = Player.m_localPlayer;
+                try
+                {
+                    Player.m_localPlayer = null;
+                    Check(ServerSafe.LocalPlayerPeerID() == 0L, "dedicated server recorded a non-zero crafter ID without a local player");
+                    Player.m_localPlayer = Fake<Player>();
+                    Check(ServerSafe.LocalPlayerPeerID() == ZNet.GetUID(), "client with a local player did not preserve ZNet.GetUID");
+                }
+                finally { Player.m_localPlayer = previousPlayer; }
+
+                var legacySingle = new List<CodeInstruction>
+                {
+                    new CodeInstruction(OpCodes.Ldsfld, localPlayer),
+                    new CodeInstruction(OpCodes.Callvirt, getPlayerName),
+                    new CodeInstruction(OpCodes.Ret)
+                };
+                CoreVerification.Begin();
+                List<CodeInstruction> rejectedLegacy = ServerSafe.NullSafeCookingCrafter(legacySingle, spawn).ToList();
+                Check(CoreVerification.Failed && rejectedLegacy.Count == legacySingle.Count && rejectedLegacy[1].Calls(getPlayerName),
+                    "a 1-read legacy shape bypassed the 2-read guard");
+
+                var legacyTwo = new List<CodeInstruction>
+                {
+                    new CodeInstruction(OpCodes.Ldsfld, localPlayer),
+                    new CodeInstruction(OpCodes.Callvirt, getPlayerId),
+                    new CodeInstruction(OpCodes.Ldsfld, localPlayer),
+                    new CodeInstruction(OpCodes.Callvirt, getPlayerName),
+                    new CodeInstruction(OpCodes.Ret)
+                };
+                CoreVerification.Begin();
+                List<CodeInstruction> acceptedLegacy = ServerSafe.NullSafeCookingCrafter(legacyTwo, spawn).ToList();
+                Check(!CoreVerification.Failed && acceptedLegacy.Count == 3, "a 2-read legacy shape was rejected");
+
+                var misplacedUid = new List<CodeInstruction>
+                {
+                    new CodeInstruction(OpCodes.Call, getUid),
+                    new CodeInstruction(OpCodes.Pop),
+                    new CodeInstruction(OpCodes.Ldsfld, localPlayer),
+                    new CodeInstruction(OpCodes.Callvirt, getPlayerName),
+                    new CodeInstruction(OpCodes.Ret)
+                };
+                CoreVerification.Begin();
+                List<CodeInstruction> rejectedUid = ServerSafe.NullSafeCookingCrafter(misplacedUid, spawn).ToList();
+                Check(CoreVerification.Failed && rejectedUid[0].Calls(getUid) && !rejectedUid.Any(c => c.Calls(safeName)),
+                    "a ZNet.GetUID call not storing m_crafterID was rewritten");
+            }
+            finally { CoreVerification.Begin(); }
+        });
     }
 
     private static bool PatchCore(Plugin plugin) => (bool)AccessTools.Method(typeof(Plugin), "PatchFeatures").Invoke(plugin, new object[]

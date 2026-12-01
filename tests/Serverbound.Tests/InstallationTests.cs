@@ -21,7 +21,7 @@ internal static class InstallationTests
             Check(metadata.Version.ToString() == package && new System.Version(assembly.Major, assembly.Minor, assembly.Build).ToString() == package
                 && assembly.Revision == 0, $"plugin {metadata.Version}, assembly {assembly} and package {package} versions differ");
             Check(typeof(Plugin).GetCustomAttribute<BepInEx.BepInIncompatibility>()!.IncompatibilityGUID == CompatibilityInstaller.LegacyGuid, "loader conflict guard");
-            Check(!typeof(Plugin).Assembly.GetReferencedAssemblies().Any(a => a.Name == "DeepNorthCompat" || a.Name == "ImpactfulSkills"), "mandatory compatibility dependency");
+            Check(!typeof(Plugin).Assembly.GetReferencedAssemblies().Any(a => a.Name == "CrossModCompat" || a.Name == "DeepNorthCompat" || a.Name == "ImpactfulSkills"), "mandatory compatibility dependency");
         });
         test("unsupported skill builds install no publisher or XP hooks", () =>
         {
@@ -45,7 +45,7 @@ internal static class InstallationTests
                 foreach (Type type in typeof(Serverbound.Features.Core).GetNestedTypes())
                     if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0) harmony.PatchAll(type);
                 CompatibilityInstaller.Verify();
-                Check(SimulationPatch.Active, "Core inactive without VPO/VCP/skills/DeepNorthCompat");
+                Check(SimulationPatch.Active, "Core inactive without VPO/VCP/skills/CrossModCompat");
             }
             finally { harmony.UnpatchSelf(); SimulationPatch.Deactivate(); }
         });
@@ -87,21 +87,23 @@ internal static class InstallationTests
             }
             finally { original.UnpatchSelf(); foreign.UnpatchSelf(); }
         });
-        test("updated DeepNorthCompat installs no simulation, skill or Serverbound RPC hooks", () =>
+        test("CrossModCompat installs no simulation, skill or Serverbound RPC hooks", () =>
         {
-            string path = Environment.GetEnvironmentVariable("SERVERBOUND_COMPAT_PATH") ?? throw new Exception("Set SERVERBOUND_COMPAT_PATH to the coordinated DeepNorthCompat candidate DLL.");
+            string path = Environment.GetEnvironmentVariable("SERVERBOUND_COMPAT_PATH") ?? throw new Exception("Set SERVERBOUND_COMPAT_PATH to the coordinated CrossModCompat candidate DLL.");
             Assembly assembly = Assembly.LoadFrom(path);
-            Type plugin = assembly.GetType("DeepNorthCompat.Plugin", true)!;
-            Check(plugin.GetCustomAttribute<BepInEx.BepInPlugin>()!.Version >= new System.Version(1,2,0), "old companion");
-            Check(assembly.GetType("DeepNorthCompat.SimulationPatch") == null && assembly.GetType("DeepNorthCompat.OwnerSkillPatch") == null, "duplicate implementation retained");
+            Type plugin = assembly.GetType("CrossModCompat.Plugin", true)!;
+            Check(plugin.GetCustomAttribute<BepInEx.BepInPlugin>()!.GUID == "CrossModCompat", "wrong companion GUID");
+            Check(assembly.GetType("CrossModCompat.SimulationPatch") == null && assembly.GetType("CrossModCompat.OwnerSkillPatch") == null, "duplicate implementation retained");
             var errors = new List<string>();
-            assembly.GetType("DeepNorthCompat.CompatibilityInstaller", true)!.GetMethod("Install")!.Invoke(null, new object[]
+            assembly.GetType("CrossModCompat.CompatibilityInstaller", true)!.GetMethod("Install")!.Invoke(null, new object[]
             {
                 new Func<string, Assembly?>(_ => null), new Action<string>(_ => { }), new Action<string>(_ => { }), new Action<string>(errors.Add)
             });
             Check(errors.Count == 0, string.Join("\n", errors));
-            Check(!Harmony.GetAllPatchedMethods().SelectMany(SimulationPatch.All).Any(p => p.owner == "DeepNorthCompat.Simulation" || p.owner == "DeepNorthCompat.OwnerSkills"), "duplicate hooks");
-            foreach (string owner in Harmony.GetAllPatchedMethods().SelectMany(m => Harmony.GetPatchInfo(m)!.Owners).Distinct().Where(o => o.StartsWith("DeepNorthCompat.")).ToArray()) new Harmony(owner).UnpatchSelf();
+            Check(!Harmony.GetAllPatchedMethods().SelectMany(SimulationPatch.All).Any(p =>
+                p.owner == "CrossModCompat.Simulation" || p.owner == "CrossModCompat.OwnerSkills"
+                || p.owner == "DeepNorthCompat.Simulation" || p.owner == "DeepNorthCompat.OwnerSkills"), "duplicate hooks");
+            foreach (string owner in Harmony.GetAllPatchedMethods().SelectMany(m => Harmony.GetPatchInfo(m)!.Owners).Distinct().Where(o => o.StartsWith("CrossModCompat.")).ToArray()) new Harmony(owner).UnpatchSelf();
         });
     }
     private static void Noop() { }

@@ -12,18 +12,17 @@ import time
 from tooling import ROOT, configured_directory, require
 
 
-def vpo_burst_ready(contents):
-    return any(status in contents for status in (
-        "VPO.Burst: APPLIED; Windows dedicated native library loaded and Burst probe passed.",
-        "VPO.Burst: fixed upstream; Windows dedicated native library loaded and Burst probe passed; inactive."))
+def compat_ready(contents):
+    return ("Chests.Registry: APPLIED" in contents
+            and "CrossModCompat: DeepNorthCompat is also installed" not in contents)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--profile", action="store_true", help="Include audited optional mods and updated DeepNorthCompat.")
-    modes.add_argument("--skills", action="store_true", help="Include only ImpactfulSkills; validate the migrated bridge without DeepNorthCompat.")
-    modes.add_argument("--vcp", action="store_true", help="Include only VCP; validate the migrated takeover without DeepNorthCompat.")
+    modes.add_argument("--profile", action="store_true", help="Include audited optional mods and updated CrossModCompat.")
+    modes.add_argument("--skills", action="store_true", help="Include only ImpactfulSkills; validate the migrated bridge without CrossModCompat.")
+    modes.add_argument("--vcp", action="store_true", help="Include only VCP; validate the migrated takeover without CrossModCompat.")
     parser.add_argument("--config-seed", type=Path, help="Load an existing Serverbound config in the private test copy.")
     parser.add_argument("--seconds", type=int, default=180)
     args = parser.parse_args()
@@ -49,7 +48,7 @@ def main():
         if (mods / name).is_file(): shutil.copy2(mods / name, runtime / name)
     plugins = bepinex / "plugins"; plugins.mkdir(exist_ok=True)
     # Only the private test copy changes. Remove known predecessor binaries there.
-    for filename in ["Serverside_Simulations.dll", "Valheim_Serverside.dll", "SarkasticGG_Dedicated_Simulation.dll", "DeepNorthCompat.dll", "Serverbound.dll"]:
+    for filename in ["Serverside_Simulations.dll", "Valheim_Serverside.dll", "SarkasticGG_Dedicated_Simulation.dll", "DeepNorthCompat.dll", "CrossModCompat.dll", "Serverbound.dll"]:
         for old in plugins.rglob(filename): old.unlink()
     target = plugins / "Serverbound"; target.mkdir(exist_ok=True)
     shutil.copy2(ROOT / "bin/Release/Serverbound.dll", target / "Serverbound.dll")
@@ -67,8 +66,8 @@ def main():
             shutil.copy2(matches[0], target / filename)
     if args.profile:
         compat = Path(os.environ["SERVERBOUND_COMPAT_PATH"]).resolve()
-        target = plugins / "DeepNorthCompat"; target.mkdir(exist_ok=True)
-        shutil.copy2(compat, target / "DeepNorthCompat.dll")
+        target = plugins / "CrossModCompat"; target.mkdir(exist_ok=True)
+        shutil.copy2(compat, target / "CrossModCompat.dll")
         if os.environ.get("SERVERBOUND_ODINSHIP_DLL"):
             odin = Path(os.environ["SERVERBOUND_ODINSHIP_DLL"]).resolve()
             require(odin.is_file(), "Explicit OdinShip input does not exist.")
@@ -115,7 +114,7 @@ def main():
             while process.poll() is None and time.monotonic() < deadline:
                 log = bepinex / "LogOutput.log"
                 contents = log.read_text(encoding="utf-8",errors="replace") if log.exists() else ""
-                if (save_position is None and (not args.profile or vpo_burst_ready(contents))
+                if (save_position is None and (not args.profile or compat_ready(contents))
                         and all(gate in contents for gate in gates) and "Game server connected" in contents):
                     save_position = (runtime / "unity.log").stat().st_size
                     process.stdin.write("save\n"); process.stdin.flush()

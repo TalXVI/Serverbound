@@ -24,15 +24,15 @@ The new assembly and namespace are `Serverbound`; the plugin GUID is `org.server
 
 ## Supported builds
 
-Serverbound accepts Valheim 1.0.16, 1.0.17, 1.0.20, and 1.0.21 Windows client and Windows/Linux dedicated assemblies. It rejects any other build.
+Serverbound accepts Valheim 1.0.16, 1.0.17, 1.0.20, 1.0.21, and 1.0.32 Windows client and Windows/Linux dedicated assemblies. It rejects any other build.
 
 ## Verified supported mods
 
 | Mod | Verified version |
 |---|---|
-| ValheimPerformanceOptimizations | 1.2.3; 2.0.0, 2.0.1, 2.1.0, and 2.2.0 on Valheim 1.0.21 |
-| ValheimCommunityPatch | 0.34.1, 0.35.0, 0.35.1, 0.36.0, 0.36.1, 0.37.0, 0.38.0, 0.39.0, 0.39.1, 0.40.0, 0.41.0, 0.42.0, 0.43.0, 0.43.1, 0.45.0 |
-| ImpactfulSkills | 0.21.0, 0.21.1, 0.21.3, 0.22.0, 0.22.1, 0.23.0, 0.24.0, 0.25.0, 0.26.0 |
+| ValheimPerformanceOptimizations | 1.2.3; 2.0.0, 2.0.1, 2.1.0, and 2.2.0 on Valheim 1.0.21; 2.3.0 on Valheim 1.0.32 |
+| ValheimCommunityPatch | 0.34.1, 0.35.0, 0.35.1, 0.36.0, 0.36.1, 0.37.0, 0.38.0, 0.39.0, 0.39.1, 0.40.0, 0.41.0, 0.42.0, 0.43.0, 0.43.1, 0.45.0, 0.48.0 |
+| ImpactfulSkills | 0.21.0, 0.21.1, 0.21.3, 0.22.0, 0.22.1, 0.23.0, 0.24.0, 0.25.0, 0.26.0, 0.27.0 |
 | ValheimTune | 0.7.9, 0.7.10 |
 | Heightmap Unlimited JvL | 2.0.2 |
 | ComfortTweaks | 3.3.11 |
@@ -47,11 +47,11 @@ With VCP 0.42.0 and newer supported builds, Serverbound uses VCP's unloaded-base
 
 ### ComfortTweaks portals
 
-With ComfortTweaks 3.3.11 on Valheim 1.0.20 and 1.0.21 dedicated servers, Serverbound removes the client-only rested check from portal triggers. This prevents repeated null-reference exceptions when a nonplayer collider enters a portal. Client portal rules remain unchanged. Check the server log for `ComfortPortals: APPLIED`.
+With ComfortTweaks 3.3.11 on Valheim 1.0.20, 1.0.21, and 1.0.32 dedicated servers, Serverbound removes the client-only rested check from portal triggers. This prevents repeated null-reference exceptions when a nonplayer collider enters a portal. Client portal rules remain unchanged. Check the server log for `ComfortPortals: APPLIED`.
 
 ### OdinShip
 
-Serverbound integrates with OdinShip 0.8.7. Install Serverbound and that OdinShip build on the requesting client and the current ship owner, including the dedicated server when it owns the ship. Check for `OdinShip: APPLIED` in the log.
+Serverbound integrates with OdinShip 0.8.7 and 0.8.8. Install Serverbound and one of those OdinShip builds on the requesting client and the current ship owner, including the dedicated server when it owns the ship. Check for `OdinShip: APPLIED` in the log.
 
 Nearby clients can request customization and turret-mode changes from the current ship owner. Request range is 8 m from ship controls for customization and rename, or from a ship turret for mode changes. The owner checks access before applying rename and routed requests. Direct owner customization and turret writes retain OdinShip's permissions. Requests do not transfer ship ownership.
 

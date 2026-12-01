@@ -9,8 +9,8 @@ import tempfile
 import unittest
 from unittest import mock
 import zipfile
-from candidate import ROOT, committed_sources, compat_record, sha, sources
-from smoke import vpo_burst_ready
+from candidate import COMPAT_DLL_MEMBER, ROOT, committed_sources, compat_record, sha, sources
+from smoke import compat_ready
 
 validation = runpy.run_path(str(ROOT / "scripts/verify-release.py"))
 verify_archive = validation["verify_archive"]
@@ -19,11 +19,10 @@ release_changes = runpy.run_path(str(ROOT / "scripts/prepare-release.py"))["rele
 
 
 class StartupGateTests(unittest.TestCase):
-    def test_vpo_native_gate_accepts_both_verified_successes_only(self):
-        self.assertTrue(vpo_burst_ready("VPO.Burst: APPLIED; Windows dedicated native library loaded and Burst probe passed."))
-        self.assertTrue(vpo_burst_ready("VPO.Burst: fixed upstream; Windows dedicated native library loaded and Burst probe passed; inactive."))
-        self.assertFalse(vpo_burst_ready("VPO.Burst: Windows dedicated-only patch; inactive."))
-        self.assertFalse(vpo_burst_ready("VPO.Burst: NOT APPLIED; required Windows dedicated launch gate failed."))
+    def test_compat_startup_gate_requires_applied_registry_without_conflict(self):
+        self.assertTrue(compat_ready("Chests.Registry: APPLIED; loaded chests are tracked and this peer answers crafting handoff requests."))
+        self.assertFalse(compat_ready("Chests.Registry: NOT APPLIED; build mismatch."))
+        self.assertFalse(compat_ready("CrossModCompat: DeepNorthCompat is also installed; skipping all patches.\nChests.Registry: APPLIED"))
 
 
 class ReleaseTests(unittest.TestCase):
@@ -162,7 +161,8 @@ class ReleaseTests(unittest.TestCase):
 
 
 class CompatRecordTests(unittest.TestCase):
-    DLL = sha(b"partner plugin")
+    DLL_BYTES = b"partner plugin"
+    DLL = sha(DLL_BYTES)
 
     def setUp(self):
         audit = ROOT / "local-audit"
@@ -174,12 +174,17 @@ class CompatRecordTests(unittest.TestCase):
         self.git("config", "user.name", "Release fixture")
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "core.autocrlf", "true")
+        self.write(".gitignore", b"dist/\n")
         self.write(".gitattributes", b"* text=auto eol=lf\n")
         self.write("src/Patch.cs", b"class Patch {}\n")
-        self.write("package/validated-build.json", json.dumps({"sha256": self.DLL, "sourceFiles": sources(self.root)}).encode())
+        self.write("package/manifest.json", json.dumps({"name": "CrossModCompat", "version_number": "1.0.0"}).encode())
         self.git("add", ".")
         self.git("commit", "--quiet", "-m", "Release")
         self.git("tag", "v1.0.0")
+        archive_path = self.root / "dist/CrossModCompat-1.0.0.zip"
+        archive_path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(archive_path, "w") as archive:
+            archive.writestr(COMPAT_DLL_MEMBER, self.DLL_BYTES)
 
     def git(self, *args):
         return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
@@ -190,19 +195,25 @@ class CompatRecordTests(unittest.TestCase):
         path.write_bytes(data)
 
     def test_uncommitted_work_does_not_affect_the_committed_record(self):
+        before = compat_record(self.root, "HEAD", self.DLL)
         self.write("src/Patch.cs", b"class Unfinished {}\n")
         self.write("src/New.cs", b"class New {}\n")
-        self.assertEqual(compat_record(self.root, "HEAD", self.DLL)["sha256"], self.DLL)
+        after = compat_record(self.root, "HEAD", self.DLL)
+        self.assertEqual(after, before)
+        self.assertEqual(after["pluginGUID"], "CrossModCompat")
+        self.assertEqual(after["version"], "1.0.0")
+        self.assertEqual(after["sha256"], self.DLL)
 
-    def test_later_commit_rejected_until_the_release_tag_is_selected(self):
+    def test_release_tag_preserves_original_source_hash_after_later_commit(self):
+        tagged = compat_record(self.root, "v1.0.0", self.DLL)
         self.write("src/Patch.cs", b"class Later {}\n")
         self.git("commit", "--quiet", "-am", "Later work")
-        with self.assertRaisesRegex(RuntimeError, "SERVERBOUND_COMPAT_REF"):
-            compat_record(self.root, "HEAD", self.DLL)
-        self.assertEqual(compat_record(self.root, "v1.0.0", self.DLL)["sha256"], self.DLL)
+        head = compat_record(self.root, "HEAD", self.DLL)
+        self.assertNotEqual(head["sourceSha256"], tagged["sourceSha256"])
+        self.assertEqual(compat_record(self.root, "v1.0.0", self.DLL), tagged)
 
     def test_substituted_partner_dll_rejected(self):
-        with self.assertRaisesRegex(RuntimeError, "differs from its validated package record"):
+        with self.assertRaisesRegex(RuntimeError, "differs from its packaged archive"):
             compat_record(self.root, "v1.0.0", "0" * 64)
 
 

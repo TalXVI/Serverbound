@@ -106,11 +106,15 @@ namespace Serverbound.Features
 			with this mod. It throws after the item has been instantiated but before
 			RPC_RemoveDoneItem clears the slot, so every attempt to take the food would spawn
 			another copy while the station keeps it. On the server no crafter is recorded instead.
+
+			1.0.32 reads the crafter ID from ZNet.GetUID() and the name from Player.m_localPlayer;
+			both are guarded so the server leaves m_crafterID at 0 and m_crafterName empty instead
+			of recording the server's peer ID with a blank name.
 		*/
 		{
 			static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
 			{
-				return ServerSafe.NullSafeLocalPlayer(instructions, __originalMethod, expected: 2);
+				return ServerSafe.NullSafeCookingCrafter(instructions, __originalMethod);
 			}
 		}
 

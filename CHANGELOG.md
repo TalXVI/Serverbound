@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.29
+
+- Supports Valheim 1.0.32.
+- Supports ValheimPerformanceOptimizations 2.3.0 on Valheim 1.0.32.
+- Supports ValheimCommunityPatch 0.48.0.
+- Supports ImpactfulSkills 0.27.0.
+- Supports OdinShip 0.8.8.
+
 ## 0.1.28
 
 - Supports ValheimPerformanceOptimizations 2.2.0.

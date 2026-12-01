@@ -32,7 +32,8 @@ def child_environment(lab, game):
     return dict(os.environ, SERVERBOUND_MODS_PATH=str(lab),
                 SERVERBOUND_VALHEIM_PATH=str(game), SERVERBOUND_MANAGED_PATH=str(managed_path(game)), PYTHONDONTWRITEBYTECODE="1",
                 DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_GENERATE_ASPNET_CERTIFICATE="false",
-                DOTNET_CLI_HOME=str(ROOT / ".dotnet-home"), MSBUILDDISABLENODEREUSE="1",
+                DOTNET_ADD_GLOBAL_TOOLS_TO_PATH="false", DOTNET_CLI_HOME=str(ROOT / ".dotnet-home"),
+                MSBUILDDISABLENODEREUSE="1",
                 DOTNET_CLI_USE_MSBUILD_SERVER="0")
 
 
