@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.31
+
+- Supports ValheimCommunityPatch 0.49.0.
+
 ## 0.1.30
 
 - Leaves world sending, the send queue limit, and the Steam send rate alone when another mod already changes them, and logs which settings were skipped.
