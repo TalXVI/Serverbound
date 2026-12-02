@@ -260,6 +260,129 @@ internal static class SimulationTests
             Patch restored = Patches(target).Single(p => p.PatchMethod == hook);
             Check(restored.priority == Priority.First && restored.before.SequenceEqual(new[] { "audit.before" }) && restored.after.SequenceEqual(new[] { "audit.after" }), "foreign ordering changed");
         });
+        Type? hookAudit = vcp.GetType("ValheimCommunityPatch.HookAudit");
+        Type? apiReceiver = vcp.GetType("ValheimCommunityPatch.APIReceiver");
+        if (hookAudit != null && apiReceiver != null) Case("post-audit rollback warns that stood-down VCP fixes need a restart", () =>
+        {
+            Type registry = vcp.GetType("ValheimCommunityPatch.FixRegistry", true)!;
+            Type vcpPlugin = vcp.GetType("ValheimCommunityPatch.ValheimCommunityPatch", true)!;
+            FieldInfo vcpLog = AccessTools.Field(vcpPlugin, "Log");
+            object? oldVcpLog = vcpLog.GetValue(null);
+            var auditHooks = (System.Collections.IList)AccessTools.Field(hookAudit, "Hooks").GetValue(null)!;
+            object auditReported = AccessTools.Field(hookAudit, "Reported").GetValue(null)!;
+            object[] savedAuditHooks = auditHooks.Cast<object>().ToArray();
+            object[] savedAuditReported = ((System.Collections.IEnumerable)auditReported).Cast<object>().ToArray();
+            Type[] fixes =
+            {
+                vcp.GetType("ValheimCommunityPatch.Patches.Performance.SceneIdleSkipPatch", true)!,
+                vcp.GetType("ValheimCommunityPatch.Patches.Performance.SpawnQueueCachePatch", true)!,
+                vcp.GetType("ValheimCommunityPatch.Patches.Performance.ZoneDiffRemovalPatch", true)!
+            };
+            MethodInfo getEntry = AccessTools.DeclaredMethod(registry, "Get");
+            Type entryType = vcp.GetType("ValheimCommunityPatch.FixRegistry+Entry", true)!;
+            FieldInfo outcomeField = AccessTools.Field(entryType, "Outcome");
+            FieldInfo stoodDownField = AccessTools.Field(entryType, "StoodDown");
+            FieldInfo switchField = AccessTools.Field(entryType, "Switch");
+            FieldInfo offField = AccessTools.Field(switchField.FieldType, "_off");
+            var savedEntries = fixes.Select(f =>
+            {
+                object e = getEntry.Invoke(null, new object[] { f })!;
+                object sw = switchField.GetValue(e)!;
+                return (Entry: e, Outcome: outcomeField.GetValue(e), StoodDown: stoodDownField.GetValue(e), Switch: sw, Off: offField.GetValue(sw));
+            }).ToArray();
+
+            try
+            {
+                vcpLog.SetValue(null, new BepInEx.Logging.ManualLogSource("offline VCP"));
+                auditHooks.Clear();
+                AccessTools.Method(auditReported.GetType(), "Clear").Invoke(auditReported, null);
+
+                RegisterCore(); RegisterVendors();
+                var vendor = new Harmony("MidnightsFX.ValheimCommunityPatch");
+                foreach ((string type, string target, string hook) in new[]
+                {
+                    ("SpawnQueueCachePatch", "CreateObjectsSorted", "CreateObjectsSortedPrefix"),
+                    ("ZoneDiffRemovalPatch", "RemoveObjects", "RemoveObjectsPrefix")
+                }) vendor.Patch(AccessTools.Method(typeof(ZNetScene), target), prefix: new HarmonyMethod(
+                    AccessTools.Method(vcp.GetType("ValheimCommunityPatch.Patches.Performance." + type, true), hook)));
+                string[] before = Snapshot().Where(s => !s.Split(':')[1].StartsWith("org.serverbound.valheim")).ToArray();
+                foreach (Type fix in fixes)
+                    AccessTools.DeclaredMethod(registry, "RecordPatched").Invoke(null, new object[] { fix, true });
+                AccessTools.DeclaredMethod(hookAudit, "Snapshot").Invoke(null, new object[] { vendor });
+
+                var cfg = new ConfigFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/serverbound-never-written.cfg"), false) { SaveOnConfigSet = false };
+                Serverbound.Settings.Configuration.compatVcpSpawnQueue = cfg.Bind("Compat", "ValheimCommunityPatchSpawnQueue", false);
+                Serverbound.Settings.Configuration.compatVcpUnload = cfg.Bind("Compat", "ValheimCommunityPatchUnload", false);
+                Plugin.logger = new BepInEx.Logging.ManualLogSource("offline Serverbound");
+                Plugin.harmony = new Harmony(Plugin.PluginGUID);
+
+                Prepare(); Call(simulation, "Verify"); ForkVcpHook().Invoke(null, null);
+                Check(Active && errors.Count == 0, string.Join("\n", errors));
+
+                AccessTools.DeclaredMethod(hookAudit, "Report").Invoke(null, null);
+                MethodInfo getFixState = AccessTools.DeclaredMethod(apiReceiver, "GetFixState");
+                foreach (Type fix in fixes)
+                    Check((int)getFixState.Invoke(null, new object[] { fix.Name })! == 3, fix.Name + " was not stood down by HookAudit");
+
+                messages.Clear();
+                errors.Clear();
+                Plugin.DisableSimulation();
+                Check(!Active, "simulation stayed active after DisableSimulation");
+                Check(errors.Count == 1 && errors[0].StartsWith("Simulation: DISABLED"), "unexpected rollback error: " + string.Join(" | ", errors));
+                Check(before.SequenceEqual(Snapshot()), "post-audit rollback did not restore vendor hooks");
+                Check(messages.Any(m => m.Contains("restart") && fixes.All(f => m.Contains(f.Name))),
+                    "rollback after VCP HookAudit did not warn that stood-down fixes need a restart: " + string.Join(" | ", messages));
+            }
+            finally
+            {
+                auditHooks.Clear();
+                foreach (object item in savedAuditHooks) auditHooks.Add(item);
+                MethodInfo clearReported = AccessTools.Method(auditReported.GetType(), "Clear");
+                MethodInfo addReported = AccessTools.Method(auditReported.GetType(), "Add");
+                clearReported.Invoke(auditReported, null);
+                foreach (object item in savedAuditReported) addReported.Invoke(auditReported, new[] { item });
+                foreach (var saved in savedEntries)
+                {
+                    outcomeField.SetValue(saved.Entry, saved.Outcome);
+                    stoodDownField.SetValue(saved.Entry, saved.StoodDown);
+                    offField.SetValue(saved.Switch, saved.Off);
+                }
+                vcpLog.SetValue(null, oldVcpLog);
+            }
+        });
+        Case("failed rollback retains unrestored vendor hooks for retry", () =>
+        {
+            RegisterCore(); RegisterVendors();
+            MethodInfo target = AccessTools.Method(typeof(ZNetScene), "CreateDestroyObjects");
+            MethodInfo idlePrefix = AccessTools.Method(vcp.GetType("ValheimCommunityPatch.Patches.Performance.SceneIdleSkipPatch", true), "CreateDestroyObjectsPrefix");
+            string[] before = Snapshot().Where(s => !s.Split(':')[1].StartsWith("org.serverbound.valheim")).ToArray();
+            Prepare(); Call(simulation, "Verify");
+            Check(Active && errors.Count == 0, string.Join("\n", errors));
+
+            var conflict = new Harmony("MidnightsFX.ValheimCommunityPatch");
+            conflict.Patch(target, prefix: new HarmonyMethod(idlePrefix) { priority = Priority.Low });
+            errors.Clear();
+            Plugin.DisableSimulation();
+            Check(errors.Any(e => e.Contains("rollback could not disable Serverbound")), "first rollback did not report changed-priority failure");
+
+            conflict.Unpatch(target, idlePrefix);
+            errors.Clear();
+            Plugin.DisableSimulation();
+            Check(errors.Count == 1 && errors[0].StartsWith("Simulation: DISABLED"), "retry rollback failed: " + string.Join(" | ", errors));
+            Check(before.SequenceEqual(Snapshot()), "retry rollback did not restore the retained vendor hook");
+        });
+        Case("duplicate Prepare restores an active takeover before verifying again", () =>
+        {
+            RegisterCore(); RegisterVendors();
+            string[] before = Snapshot().Where(s => !s.Split(':')[1].StartsWith("org.serverbound.valheim")).ToArray();
+            Prepare(); Call(simulation, "Verify");
+            Check(Active && errors.Count == 0, string.Join("\n", errors));
+
+            Prepare(); Call(simulation, "Verify");
+            Check(Active && errors.Count == 0, "duplicate Prepare/Verify lost the active takeover: " + string.Join("\n", errors));
+            Plugin.DisableSimulation();
+            Check(before.SequenceEqual(Snapshot()), "rollback after duplicate Prepare/Verify lost vendor hooks");
+        });
         Case("already registered Serverbound VCP takeover is retained without duplication", () =>
         {
             RegisterCore(); RegisterVendors();
@@ -418,6 +541,8 @@ internal static class SimulationTests
         || method.DeclaringType.FullName.Contains("ZDOManReleaseNearbyPatch") || method.DeclaringType.FullName.Contains("SceneIdleSkipPatch");
     private static void Cleanup()
     {
+        SimulationPatch.Deactivate();
+        try { SimulationPatch.RestoreVendors(); } catch { }
         foreach (string owner in Harmony.GetAllPatchedMethods().SelectMany(m => Harmony.GetPatchInfo(m)!.Owners).Distinct().ToArray())
             if ((owner.StartsWith("Serverbound.") || owner.StartsWith("org.serverbound.valheim")) || owner == Core || owner == ForkVcp || owner == "dev.ontrigger.vpo" || owner == "MidnightsFX.ValheimCommunityPatch"
                 || owner == "MidnightsFX.ImpactfulSkills" || owner == "akoozie.valheimtune") new Harmony(owner).UnpatchSelf();

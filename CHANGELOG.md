@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.32
+
+- Preserves ValheimCommunityPatch's unloaded-base spawn hooks when its `Patch Every Side` option is enabled, adapting only its single-reference zone check so VCP's startup audit does not disable the fix. Rejects incomplete hook registrations.
+- Warns during simulation rollback if ValheimCommunityPatch already stood down its object-pass fixes for the session, retains failed hook restorations for retry, and restores an active takeover before re-initializing.
+- Avoids repeated peer-zone lookups during nearby ZDO ownership checks and skips empty release passes.
+- Clarifies ValheimCommunityPatch compatibility messages and config descriptions to refer to the dedicated server's reference position instead of the world origin.
+
 ## 0.1.31
 
 - Supports ValheimCommunityPatch 0.49.0.

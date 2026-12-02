@@ -41,6 +41,31 @@ internal static class VcpBaseSpawnTests
         object oldCount = tableCount.GetValue(null), oldRadius = searchRadius.GetValue(null);
         ZDOMan oldManager = ZDOMan.s_instance;
         ZNetScene oldScene = ZNetScene.s_instance;
+        ZNet oldNet = ZNet.m_instance;
+        bool oldServer = ZNet.m_isServer;
+        Type? hookAudit = vcp.GetType("ValheimCommunityPatch.HookAudit");
+        Type? apiReceiver = vcp.GetType("ValheimCommunityPatch.APIReceiver");
+        Type vcpPlugin = vcp.GetType("ValheimCommunityPatch.ValheimCommunityPatch", true)!;
+        FieldInfo vcpLog = AccessTools.Field(vcpPlugin, "Log");
+        object? oldVcpLog = vcpLog.GetValue(null);
+        IList? auditHooks = hookAudit != null ? (IList)AccessTools.Field(hookAudit, "Hooks").GetValue(null)! : null;
+        object? auditReported = hookAudit != null ? AccessTools.Field(hookAudit, "Reported").GetValue(null) : null;
+        object[]? savedAuditHooks = auditHooks != null ? auditHooks.Cast<object>().ToArray() : null;
+        object[]? savedAuditReported = auditReported != null ? ((IEnumerable)auditReported).Cast<object>().ToArray() : null;
+        Type idleGroup = vcp.GetType("ValheimCommunityPatch.Patches.Performance.SceneIdleSkipPatch", true)!;
+        Type[] trackedFixes = { group, idleGroup };
+        MethodInfo getRegistryEntry = AccessTools.DeclaredMethod(registry, "Get");
+        Type entryType = vcp.GetType("ValheimCommunityPatch.FixRegistry+Entry", true)!;
+        FieldInfo outcomeField = AccessTools.Field(entryType, "Outcome");
+        FieldInfo stoodDownField = AccessTools.Field(entryType, "StoodDown");
+        FieldInfo switchField = AccessTools.Field(entryType, "Switch");
+        FieldInfo offField = AccessTools.Field(switchField.FieldType, "_off");
+        var savedEntries = trackedFixes.Select(f =>
+        {
+            object e = getRegistryEntry.Invoke(null, new object[] { f })!;
+            object sw = switchField.GetValue(e)!;
+            return (Entry: e, Outcome: outcomeField.GetValue(e), StoodDown: stoodDownField.GetValue(e), Switch: sw, Off: offField.GetValue(sw));
+        }).ToArray();
         var fixture = new Harmony("Serverbound.Tests.BaseSpawn");
         var vendor = new Harmony(Vendor);
         var core = new Harmony(SimulationPatch.CoreOwner);
@@ -48,6 +73,7 @@ internal static class VcpBaseSpawnTests
         Action<string> oldInfo = CompatibilityInstaller.Info, oldWarning = CompatibilityInstaller.Warning, oldError = CompatibilityInstaller.Error;
         try
         {
+            vcpLog.SetValue(null, new BepInEx.Logging.ManualLogSource("offline VCP"));
             var cfg = new ConfigFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/vcp-base-spawns.cfg"), false) { SaveOnConfigSet = false };
             ConfigEntry<bool> enabled = cfg.Bind("test", "enabled", true);
             object fixSwitch = AccessTools.DeclaredMethod(registry, "SwitchOf").Invoke(null, new object[] { group });
@@ -62,6 +88,11 @@ internal static class VcpBaseSpawnTests
             ZNetScene.s_instance = scene;
             Set(scene, "m_namedPrefabs", new Dictionary<int, GameObject>());
             Set(scene, "m_instances", new Dictionary<ZDO, ZNetView>());
+            ZNet net = Fake<ZNet>();
+            ZNet.m_instance = net;
+            ZNet.m_isServer = true;
+            Set(net, "m_referencePosition", new Vector3(1000000f, 0f, 1000000f));
+            Set(net, "m_simulationDistance", new SimulationDistance(2, 1, true));
 
             Vector3 point = new Vector3(1024, 0, 1024);
             var zdo = (ZDO)FormatterServices.GetUninitializedObject(typeof(ZDO));
@@ -104,15 +135,52 @@ internal static class VcpBaseSpawnTests
             Check(Spawn(target, spawn, point), "rollback retained the adapter");
             Check(!SimulationPatch.All(target).Any(p => p.owner == VcpBaseSpawnsPatch.Owner), "rollback retained the adapter hook");
 
-            vendor.Patch(target, postfix: new HarmonyMethod(vendorHook) { priority = Priority.Low });
+            Vector3 clearPoint = new Vector3(1124, 0, 1124);
+            MethodInfo zoneNear = AccessTools.DeclaredMethod(group, "IsZoneNear");
+            MethodInfo updateTarget = AccessTools.DeclaredMethod(typeof(SpawnSystem), "UpdateSpawning");
+            MethodInfo updateVendorHook = AccessTools.DeclaredMethod(group, "UpdateSpawningPrefix");
+            vendor.CreateClassProcessor(group).Patch();
+            AccessTools.DeclaredMethod(registry, "RecordPatched").Invoke(null, new object[] { group, true });
+            if (hookAudit != null)
+            {
+                auditHooks!.Clear();
+                AccessTools.Method(auditReported!.GetType(), "Clear").Invoke(auditReported, null);
+                AccessTools.DeclaredMethod(hookAudit, "Snapshot").Invoke(null, new object[] { vendor });
+            }
             errors.Clear();
             VcpSpawnTests.Start(core, vendor, vcp, errors.Add);
-            Check(SimulationPatch.Active && errors.Count == 0, "dedicated integration rejected the vendor postfix");
-            Check(!SimulationPatch.All(target).Any(p => p.PatchMethod == vendorHook), "unsafe client postfix remained on the server");
-            Check(!Spawn(target, spawn, point), "replacing the client postfix lost unloaded-base protection");
+            Check(SimulationPatch.Active && errors.Count == 0, "dedicated integration rejected the complete vendor base-spawn class");
+            Patch kept = Harmony.GetPatchInfo(target).Postfixes.Single(p => p.PatchMethod == vendorHook);
+            Check(kept.owner == Vendor, "vendor postfix registration was not preserved intact");
+            Check(SimulationPatch.All(updateTarget).Any(p => p.PatchMethod == updateVendorHook && p.owner == Vendor), "vendor UpdateSpawning prefix was not preserved");
+            Check(SimulationPatch.All(zoneNear).Any(p => p.owner == VcpBaseSpawnsPatch.Owner), "IsZoneNear adaptation hook was not installed");
+            if (hookAudit != null)
+            {
+                AccessTools.DeclaredMethod(hookAudit, "Report").Invoke(null, null);
+                if (apiReceiver != null)
+                    Check((int)AccessTools.DeclaredMethod(apiReceiver, "GetFixState").Invoke(null, new object[] { group.Name })! == 1,
+                        "VCP HookAudit stood down SpawnInsideBasePatch");
+            }
+            Check(!Spawn(target, spawn, point), "unloaded-base protection stopped blocking spawns after HookAudit");
+            Check(Spawn(target, spawn, clearPoint), "single-reference zone check rejected a clear remote spawn point");
+            enabled.Value = false;
+            Check(Spawn(target, spawn, point), "vendor config disable did not take effect");
+            enabled.Value = true;
+            Check(!Spawn(target, spawn, point), "vendor config re-enable did not take effect");
             Plugin.DisableSimulation();
-            Patch restored = Harmony.GetPatchInfo(target).Postfixes.Single(p => p.PatchMethod == vendorHook);
-            Check(restored.owner == Vendor && restored.priority == Priority.Low, "rollback did not restore the vendor postfix metadata");
+            Patch afterRollback = Harmony.GetPatchInfo(target).Postfixes.Single(p => p.PatchMethod == vendorHook);
+            Check(afterRollback.owner == Vendor, "rollback changed the vendor postfix owner");
+            Check(!SimulationPatch.All(zoneNear).Any(p => p.owner == VcpBaseSpawnsPatch.Owner), "rollback retained the IsZoneNear adaptation hook");
+            Check(!Spawn(target, spawn, clearPoint), "rollback did not restore VCP's original IsZoneNear behavior");
+
+            // A partial registration (missing a sibling hook) would be stood down by HookAudit at world start.
+            vendor.Unpatch(updateTarget, updateVendorHook);
+            errors.Clear();
+            VcpSpawnTests.Start(core, vendor, vcp, errors.Add);
+            Check(!SimulationPatch.Active && errors.Any(message => message.Contains("Simulation: REJECTED BUILD/REGISTRATIONS"))
+                && !SimulationPatch.All(target).Any(p => p.owner == VcpBaseSpawnsPatch.Owner)
+                && !SimulationPatch.All(zoneNear).Any(p => p.owner == VcpBaseSpawnsPatch.Owner),
+                "partial vendor base-spawn registration was not rejected intact");
             vendor.UnpatchSelf();
 
             vendor.Patch(target, prefix: new HarmonyMethod(vendorHook));
@@ -120,7 +188,8 @@ internal static class VcpBaseSpawnTests
             VcpSpawnTests.Start(core, vendor, vcp, errors.Add);
             Check(!SimulationPatch.Active && errors.Any(message => message.Contains("Simulation: REJECTED BUILD/REGISTRATIONS"))
                 && Harmony.GetPatchInfo(target).Prefixes.Any(p => p.PatchMethod == vendorHook)
-                && !SimulationPatch.All(target).Any(p => p.owner == VcpBaseSpawnsPatch.Owner), "unexpected registration was not rejected intact");
+                && !SimulationPatch.All(target).Any(p => p.owner == VcpBaseSpawnsPatch.Owner)
+                && !SimulationPatch.All(zoneNear).Any(p => p.owner == VcpBaseSpawnsPatch.Owner), "unexpected registration was not rejected intact");
         }
         finally
         {
@@ -128,6 +197,27 @@ internal static class VcpBaseSpawnTests
             vendor.UnpatchSelf();
             core.UnpatchSelf();
             fixture.UnpatchSelf();
+            if (auditHooks != null)
+            {
+                auditHooks.Clear();
+                foreach (object item in savedAuditHooks!) auditHooks.Add(item);
+            }
+            if (auditReported != null)
+            {
+                MethodInfo clearReported = AccessTools.Method(auditReported.GetType(), "Clear");
+                MethodInfo addReported = AccessTools.Method(auditReported.GetType(), "Add");
+                clearReported.Invoke(auditReported, null);
+                foreach (object item in savedAuditReported!) addReported.Invoke(auditReported, new[] { item });
+            }
+            foreach (var saved in savedEntries)
+            {
+                outcomeField.SetValue(saved.Entry, saved.Outcome);
+                stoodDownField.SetValue(saved.Entry, saved.StoodDown);
+                offField.SetValue(saved.Switch, saved.Off);
+            }
+            vcpLog.SetValue(null, oldVcpLog);
+            ZNet.m_instance = oldNet;
+            ZNet.m_isServer = oldServer;
             ZDOMan.s_instance = oldManager;
             ZNetScene.s_instance = oldScene;
             toggle.SetValue(null, oldToggle);

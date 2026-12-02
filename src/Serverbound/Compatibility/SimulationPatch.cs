@@ -14,6 +14,7 @@ namespace Serverbound.Compatibility
         private const string CompatOwner = ServerboundGuid + "." + nameof(VcpObjectPassPatch);
         private const string VpoGuid = "dev.ontrigger.vpo";
         private const string VcpGuid = "MidnightsFX.ValheimCommunityPatch";
+        private const int VcpStateStoodDown = 3;
         private static readonly string[] VpoHashes =
         {
             "614CD643343E2E2D182BA4B50AA8C96D8FEDB8E09A16C6AA0018BAD222D6EE70",
@@ -31,11 +32,14 @@ namespace Serverbound.Compatibility
 
         internal static void Prepare(Func<string, Assembly?> resolve)
         {
-            VcpBaseSpawnsPatch.Reset();
-            VcpSpawningPatch.Reset();
+            if (Active || takenOver.Count != 0) RestoreVendors();
+            else
+            {
+                VcpBaseSpawnsPatch.Reset();
+                VcpSpawningPatch.Reset();
+            }
             Active = false;
             vpo = resolve(VpoGuid); vcp = resolve(VcpGuid);
-            takenOver.Clear();
             pending = true;
         }
 
@@ -166,13 +170,55 @@ namespace Serverbound.Compatibility
             catch (Exception failure) { failures.Add(failure); }
             try { VcpSpawningPatch.Reset(); }
             catch (Exception failure) { failures.Add(failure); }
+            var restoredVcpFixes = new SortedSet<string>(StringComparer.Ordinal);
+            var remaining = new List<(MethodBase Target, Patch Hook, HarmonyPatchType Kind)>();
             foreach (var hook in takenOver)
             {
-                try { Restore(hook); }
-                catch (Exception failure) { failures.Add(failure); }
+                try
+                {
+                    Restore(hook);
+                    if (hook.Hook.owner == VcpGuid && hook.Hook.PatchMethod.DeclaringType != null)
+                    {
+                        Type fixType = hook.Hook.PatchMethod.DeclaringType;
+                        while (fixType.DeclaringType != null) fixType = fixType.DeclaringType;
+                        restoredVcpFixes.Add(fixType.Name);
+                    }
+                }
+                catch (Exception failure)
+                {
+                    remaining.Add(hook);
+                    failures.Add(failure);
+                }
             }
             takenOver.Clear();
+            takenOver.AddRange(remaining);
+            WarnIfVcpStoodDown(restoredVcpFixes);
             if (failures.Count != 0) throw new AggregateException("Vendor hook restoration failed; stop the server.", failures);
+        }
+
+        private static void WarnIfVcpStoodDown(SortedSet<string> fixIds)
+        {
+            if (vcp == null || fixIds.Count == 0) return;
+            MethodInfo? getFixState = vcp.GetType("ValheimCommunityPatch.APIReceiver")?
+                .GetMethod("GetFixState", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
+            if (getFixState == null || getFixState.ReturnType != typeof(int)) return;
+            var stoodDown = new List<string>();
+            foreach (string fixId in fixIds)
+            {
+                try
+                {
+                    if ((int)getFixState.Invoke(null, new object[] { fixId })! == VcpStateStoodDown)
+                        stoodDown.Add(fixId);
+                }
+                catch (Exception error)
+                {
+                    CompatibilityInstaller.Warning($"Simulation: could not check ValheimCommunityPatch state for {fixId}: {error.Message}");
+                }
+            }
+            if (stoodDown.Count != 0)
+            {
+                CompatibilityInstaller.Warning($"Simulation: ValheimCommunityPatch already stood down {string.Join(", ", stoodDown)} for this session; restoring their hooks does not re-enable them until the server restarts.");
+            }
         }
 
         internal static IEnumerable<Patch> All(MethodBase target)
@@ -189,7 +235,7 @@ namespace Serverbound.Compatibility
             return ExactHook(target, method, owner, kind);
         }
 
-        private static (MethodBase Target, Patch Hook, HarmonyPatchType Kind) ExactHook(MethodBase target,
+        internal static (MethodBase Target, Patch Hook, HarmonyPatchType Kind) ExactHook(MethodBase target,
             MethodInfo method, string owner, HarmonyPatchType kind)
         {
             Patches? info = Harmony.GetPatchInfo(target);

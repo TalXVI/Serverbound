@@ -332,14 +332,19 @@ namespace Serverbound.Features
 						}
 					}
 				}
-				if (s_peerPositions.Count == 0)
+				int count = s_peerPositions.Count;
+				if (count == 0)
 				{
 					return Utils.DistanceSqr(referencePosition, position);
 				}
-				float nearest = float.MaxValue;
-				foreach (Vector3 peerPosition in s_peerPositions)
+				if (count == 1)
 				{
-					nearest = Mathf.Min(nearest, Utils.DistanceSqr(peerPosition, position));
+					return Utils.DistanceSqr(s_peerPositions[0], position);
+				}
+				float nearest = float.MaxValue;
+				for (int i = 0; i < count; i++)
+				{
+					nearest = Mathf.Min(nearest, Utils.DistanceSqr(s_peerPositions[i], position));
 				}
 				return nearest;
 			}
@@ -496,6 +501,8 @@ namespace Serverbound.Features
 			If ZDO is no longer near the peer, release ownership. If no owner set, change ownership to said peer.
 		*/
 		{
+			private static readonly List<Vector2s> s_peerZones = new List<Vector2s>();
+
 			static bool Prefix(ZDOMan __instance, Vector3 refPosition, long uid)
 			{
 				if (CoreVerification.Blocked) return true;
@@ -508,6 +515,25 @@ namespace Serverbound.Features
 				// i.e. near objects only, as in vanilla.
 				SimulationDistance synced = ZNet.instance.GetSyncedSimulationDistance();
 				__instance.FindSectorObjects(zone, new SimulationDistance(synced.NearSimulationDistance, 0, synced.IsClassic), nearObjects);
+				if (nearObjects.Count == 0)
+				{
+					return false;
+				}
+
+				s_peerZones.Clear();
+				foreach (ZNetPeer peer in ZNet.instance.GetPeers())
+				{
+					if (!peer.IsReady())
+					{
+						continue;
+					}
+					Vector2s peerZone = ZoneSystem.GetZone(peer.GetRefPos());
+					if (!s_peerZones.Contains(peerZone))
+					{
+						s_peerZones.Add(peerZone);
+					}
+				}
+				int peerZoneCount = s_peerZones.Count;
 
 				long serverUID = ZNet.GetUID();
 				foreach (ZDO zdo in nearObjects)
@@ -519,9 +545,9 @@ namespace Serverbound.Features
 					// 1.0: active-area checks take a position instead of a sector.
 					Vector3 position = zdo.GetPosition();
 					bool anyPlayerInArea = false;
-					foreach (ZNetPeer peer in ZNet.instance.GetPeers())
+					for (int i = 0; i < peerZoneCount; i++)
 					{
-						if (peer.IsReady() && ZNetScene.InActiveArea(position, ZoneSystem.GetZone(peer.GetRefPos())))
+						if (ZNetScene.InActiveArea(position, s_peerZones[i]))
 						{
 							anyPlayerInArea = true;
 							break;
