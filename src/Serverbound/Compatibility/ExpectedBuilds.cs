@@ -2,8 +2,7 @@ namespace Serverbound.Compatibility
 {
     internal static class ExpectedBuilds
     {
-        // 0.21.0/0.21.1 use direct reads; 0.21.3 through 0.27.0 share the guarded cap calculation.
-        // 0.25.0 through 0.27.0 use the vendor's own ZDO level and RPC for taming speed and XP.
+        // ImpactfulSkills uses skill caps from 0.21.3 and its own ZDO level and XP RPC for taming from 0.25.0.
         internal static readonly string[] ImpactfulSkills =
         {
             "ADE4FD2943A886B9B90C0241CB77EC65A97C1840EF39A906B58BAF3925086706",
@@ -15,7 +14,8 @@ namespace Serverbound.Compatibility
             "C87ACCAF7E710BD2A13E4F766E4EBFACE9495EFDBC7CADB7C847C3707581ADB4",
             "928DF592E04F489826DD823619FEDED6A04195CA38103855ED0C3F01C9EFC050",
             "19B9E4268C68AF645A2812574797EA9579DFBF5E1B3D8AD9FCA3A23F07DF8164",
-            "A5041A00113442866221355322AD7BE2F6695739DC996A15E33A476BB72943B8"
+            "A5041A00113442866221355322AD7BE2F6695739DC996A15E33A476BB72943B8",
+            "232E1BEA9155733DAC50D3E90ECCC56DEE8943EA17FDFC961DD76379EDB159C7"
         };
         internal static readonly string[] ValheimCommunityPatch =
         {
@@ -35,7 +35,8 @@ namespace Serverbound.Compatibility
             "50C44DD772857F8375827A5A23184B2EF23E1679C09D907C7D1C2FF73185C2C2",
             "65C3F7DF297A318701706AA9726E00708D4321A78BC8A6557074B45DED4C63E8",
             "D429A728C9D44A258504E5170F4B6F45806E0141C9BB2657007C7543816D8DE2",
-            "881AA90F206ADC90A5332567CE3E415A4DD60ABD051CC53F7522A37D3208F426"
+            "881AA90F206ADC90A5332567CE3E415A4DD60ABD051CC53F7522A37D3208F426",
+            "C744E13FCE5D0684021BA4B4C4B0BA6F6D0D301588F483719E1CF26BAE3AE115"
         };
         // Audited 1.0.16, 1.0.17, 1.0.20, 1.0.21, and 1.0.32 clients.
         internal static readonly string[] Valheim =

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.33
+
+- Supports ValheimPerformanceOptimizations 2.5.1.
+- Supports ValheimCommunityPatch 0.51.0.
+- Supports ImpactfulSkills 0.29.0.
+
 ## 0.1.32
 
 - Preserves ValheimCommunityPatch's unloaded-base spawn hooks when its `Patch Every Side` option is enabled, adapting only its single-reference zone check so VCP's startup audit does not disable the fix. Rejects incomplete hook registrations.

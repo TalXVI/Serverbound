@@ -12,6 +12,13 @@ internal static class InstallationTests
     {
         test("selected game build passes its role guard", () => Guard.Build(typeof(ZNet).Assembly,
             Environment.GetEnvironmentVariable("SERVERBOUND_TEST_MODE") == "server" ? ExpectedBuilds.Server : ExpectedBuilds.Valheim));
+        test("method guard rejects an overload the binder would widen to", () =>
+        {
+            Check(Guard.Method(typeof(System.Collections.ArrayList), "Add", typeof(int), typeof(object)) != null, "exact match");
+            try { Guard.Method(typeof(System.Collections.ArrayList), "Add", typeof(int), typeof(string)); }
+            catch (MissingMethodException) { return; }
+            throw new Exception("Add(string) resolved to Add(object)");
+        });
         test("Serverbound identity is independent and predecessor loading is incompatible", () =>
         {
             var metadata = typeof(Plugin).GetCustomAttribute<BepInEx.BepInPlugin>()!;

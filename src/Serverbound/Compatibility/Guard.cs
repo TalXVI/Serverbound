@@ -29,7 +29,9 @@ namespace Serverbound.Compatibility
                 BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                 null, parameters, null);
 
-            if (method == null || method.ReturnType != returnType)
+            // The default binder falls back to Add(object) when asked for Add(string), so compare the exact types
+            if (method == null || method.ReturnType != returnType
+                || !method.GetParameters().Select(p => p.ParameterType).SequenceEqual(parameters))
             {
                 throw new MissingMethodException(type.FullName, name);
             }

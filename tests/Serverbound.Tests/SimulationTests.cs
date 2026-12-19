@@ -110,10 +110,13 @@ internal static class SimulationTests
             MethodInfo update = AccessTools.Method(typeof(SpawnSystem), "UpdateSpawning");
             MethodInfo list = AccessTools.Method(typeof(SpawnSystem), "UpdateSpawnList");
             Type spawnCache = vpo.GetType("ValheimPerformanceOptimizations.Patches.SpawnSystemSectorObjectsPatch", true)!;
-            Type profiler = vpo.GetType("ValheimPerformanceOptimizations.Patches.MonoUpdatersProfilerPatch", true)!;
             vendor.PatchAll(spawnCache);
-            vendor.Patch(update, transpiler: new HarmonyMethod(AccessTools.Method(profiler, "SpawnSystemUpdateSpawningTranspiler")));
-            vendor.Patch(list, transpiler: new HarmonyMethod(AccessTools.Method(profiler, "SpawnSystemUpdateSpawnListTranspiler")));
+            if (vpo.GetName().Version <= new System.Version(2, 3, 0, 0))
+            {
+                Type profiler = vpo.GetType("ValheimPerformanceOptimizations.Patches.MonoUpdatersProfilerPatch", true)!;
+                vendor.Patch(update, transpiler: new HarmonyMethod(AccessTools.Method(profiler, "SpawnSystemUpdateSpawningTranspiler")));
+                vendor.Patch(list, transpiler: new HarmonyMethod(AccessTools.Method(profiler, "SpawnSystemUpdateSpawnListTranspiler")));
+            }
             new Harmony(Core).PatchAll(typeof(Serverbound.Features.Core.SpawnSystem_UpdateSpawning_Patch));
 
             // Inspect the composed rewrites; this fixture does not execute a Unity scene.
