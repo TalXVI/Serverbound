@@ -23,7 +23,8 @@ namespace Serverbound.Compatibility
             "749149620CC43ADF048B609DE057D6F8155DF65CE98620C670E0DB02417844E8",
             "B44AA55759C0464ED10B0F1AC1E8FC8C5916A537E1FA1BD47A8B473ADFCFBE29",
             "5C5ABE8A4434C22F48A536896F856299AFE8285466685F2C0D434118D0055721",
-            "36B2B8FF153214A0CFEFCB5C813434EE8651FC89CF8092159990FB64BE09B655"
+            "36B2B8FF153214A0CFEFCB5C813434EE8651FC89CF8092159990FB64BE09B655",
+            "5480069519C8C526F85C81249155138923B7FDB1BEDB42F0CDC862379F07438C"
         };
         private static Assembly? vpo, vcp;
         private static readonly List<(MethodBase Target, Patch Hook, HarmonyPatchType Kind)> takenOver = new List<(MethodBase, Patch, HarmonyPatchType)>();
@@ -140,6 +141,7 @@ namespace Serverbound.Compatibility
                     VcpSpawningPatch.Install(vcp);
                     VcpBaseSpawnsPatch.Install(vcp);
                 }
+                if (vpo != null) VpoZoneLimit.Bind(vpo);
                 takenOver.AddRange(removed);
                 Active = true;
                 CompatibilityInstaller.Info($"Simulation: APPLIED; removed {removed.Count} exact server-side VPO/VCP hooks; Core retained.");
@@ -166,6 +168,7 @@ namespace Serverbound.Compatibility
 
         internal static void RestoreVendors()
         {
+            VpoZoneLimit.Release();
             var failures = new List<Exception>();
             try { VcpBaseSpawnsPatch.Reset(); }
             catch (Exception failure) { failures.Add(failure); }

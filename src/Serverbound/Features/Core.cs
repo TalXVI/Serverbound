@@ -1,11 +1,14 @@
 #nullable disable
+using Serverbound.Compatibility;
 using Serverbound.FeatureModel;
 using HarmonyLib;
 using Serverbound.Settings;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using OpCode = System.Reflection.Emit.OpCode;
 using OpCodes = System.Reflection.Emit.OpCodes;
@@ -17,6 +20,8 @@ namespace Serverbound.Features
 	public class Core : IFeature
 	{
 		private static readonly int RequestResponsHash = "RequestRespons".GetStableHashCode();
+		private static readonly int ReleaseControlHash = "ReleaseControl".GetStableHashCode();
+		private static readonly int RequestOpenHash = "RPC_RequestOpen".GetStableHashCode();
 
 		public bool FeatureEnabled()
 		{
@@ -444,15 +449,19 @@ namespace Serverbound.Features
 					__instance.m_updateTimer = 0f;
 					// Vanilla's CreateLocalZones/CreateGhostZones for ZNet.GetReferencePosition() are left out:
 					// on a dedicated server that position is outside the world.
-					__instance.UpdateTTL(0.1f);
 					if (ZNet.instance.IsServer())
 					{
-						long started = System.Diagnostics.Stopwatch.GetTimestamp();
+						long started = Stopwatch.GetTimestamp();
 						List<ZNetPeer> peers = ZNet.instance.GetPeers();
 						int local = SpawnZones(__instance, peers, ghost: false);
+						if (local == 0 && VpoZoneLimit.NextUpdate()) local++;
 						int ghosts = local == 0 ? SpawnZones(__instance, peers, ghost: true) : 0;
 						PerformanceStats.Zones(local, ghosts, started);
 					}
+					// Only after the zones in use were refreshed, like the game does it. The other way round a zone
+					// can go in the same tick in which somebody arrives, and ValheimPerformanceOptimizations hands out
+					// the dying one again. It then counts as loaded, but its ground is gone a moment later.
+					__instance.UpdateTTL(0.1f);
 					__instance.UpdatePrefabLifetimes();
 				}
 				return false;
@@ -563,6 +572,12 @@ namespace Serverbound.Features
 					}
 					else if ((zdoOwner == 0L || !__instance.IsInPeerActiveArea(position, zdoOwner)) && anyPlayerInArea)
 					{
+						// They may be on their way through a portal with it. The ship's own timer asks their game first.
+						if (Ship_UpdateOwner_Patch.IsConnected(zdoOwner))
+						{
+							ZNetView view = ZNetScene.instance.FindInstance(zdo);
+							if (view && view.GetComponent<Ship>()) continue;
+						}
 						zdo.SetOwner(serverUID);
 					}
 				}
@@ -803,26 +818,41 @@ namespace Serverbound.Features
 		{
 			static void Prefix(ZRoutedRpc __instance, ZRoutedRpc.RoutedRPCData rpcData)
 			{
-				if (CoreVerification.Blocked || rpcData.m_methodHash != RequestResponsHash) return;
+				if (CoreVerification.Blocked || (rpcData.m_methodHash != RequestResponsHash && rpcData.m_methodHash != ReleaseControlHash)) return;
 
 				ZDO zdo = ZDOMan.instance.GetZDO(rpcData.m_targetZDO);
-				if (zdo == null || zdo.GetOwner() != rpcData.m_senderPeerID || zdo.GetInt("InUse", 0) != 0
-					|| !__instance.m_peers.Any(peer => peer.m_uid == rpcData.m_targetPeerID && peer.IsReady())) return;
-
+				if (zdo == null) return;
 				ZNetView view = ZNetScene.instance.FindInstance(zdo);
 				Ship ship = view ? view.GetComponent<Ship>() : null;
-				if (!ship || ship.m_nview != view || !ship.m_players.Any(player => player && player.GetOwner() == rpcData.m_targetPeerID)) return;
+				if (!ship || ship.m_nview != view) return;
 
+				bool leaving = rpcData.m_methodHash == ReleaseControlHash;
 				ZPackage parameters = rpcData.m_parameters;
-				if (parameters.Size() != 1) return;
+				if (parameters.Size() != (leaving ? 8 : 1)) return;
 
 				int position = parameters.GetPos();
 				try
 				{
 					parameters.SetPos(0);
-					if (parameters.ReadBool())
+					if (leaving)
+					{
+						Ship_UpdateOwner_Patch.LeftHelm(ship, parameters.ReadLong(), rpcData.m_targetPeerID);
+						return;
+					}
+
+					if (!parameters.ReadBool()) return;
+					Ship_UpdateOwner_Patch.TookHelm(ship);
+					if (zdo.GetOwner() != rpcData.m_senderPeerID || zdo.GetInt("InUse", 0) != 0
+						|| !__instance.m_peers.Any(peer => peer.m_uid == rpcData.m_targetPeerID && peer.IsReady())) return;
+					Player driver = ship.m_players.FirstOrDefault(player => player && player.GetOwner() == rpcData.m_targetPeerID);
+					// The owner's game has written down who steers. It hands the ship over with that and with what's in the
+					// hold by now, unless somebody just opened it.
+					if (driver && !Ship_UpdateOwner_Patch.Ask(ship, zdo.GetOwner()))
 					{
 						Plugin.logger.LogDebug($"RequestRespons: Setting ship's owner to {rpcData.m_targetPeerID}");
+						// The old owner's update that names the driver comes after this, and is too old to count by then.
+						long driverID = driver.GetPlayerID();
+						if (driverID != 0L) zdo.Set(ZDOVars.s_user, driverID);
 						zdo.SetOwner(rpcData.m_targetPeerID);
 					}
 				}
@@ -830,6 +860,35 @@ namespace Serverbound.Features
 				{
 					parameters.SetPos(position);
 				}
+			}
+		}
+
+		[HarmonyPatch(typeof(ShipControlls), "RPC_ReleaseControl")]
+		public static class ShipControlls_RPC_ReleaseControl_Patch
+		/*
+			The driver's game still took the server for the owner.
+		*/
+		{
+			static void Prefix(ShipControlls __instance, long playerID)
+			{
+				if (CoreVerification.Blocked || __instance.m_nview.IsOwner()) return;
+				Ship_UpdateOwner_Patch.LeftHelm(__instance.m_ship, playerID, ZNet.GetUID());
+			}
+		}
+
+		[HarmonyPatch(typeof(Container), "RPC_OpenResponse")]
+		public static class Container_RPC_OpenResponse_Patch
+		/*
+			The answer of an owner whose game was asked for the ship. Whether it agrees or has the hold open, it does answer.
+			When it agrees, the ship itself is still on its way.
+		*/
+		{
+			static void Prefix(Container __instance, long uid)
+			{
+				if (CoreVerification.Blocked || !__instance.m_nview || !__instance.m_nview.IsValid()) return;
+				if (__instance.m_nview.GetZDO().GetOwner() != uid) return;
+				Ship ship = __instance.m_nview.GetComponent<Ship>();
+				if (ship) Ship_UpdateOwner_Patch.Answered(ship);
 			}
 		}
 
@@ -868,6 +927,63 @@ namespace Serverbound.Features
 			levels when taking ownership.
 		*/
 		{
+			private sealed class Possession
+			{
+				internal long Owner;
+				internal ushort Revision;
+				internal bool Settled;
+				internal int Asked;
+				internal long Left;
+			}
+
+			private static readonly ConditionalWeakTable<Ship, Possession> possessions = new ConditionalWeakTable<Ship, Possession>();
+
+			/*
+				Only the owner may free the helm, and whoever leaves it tells the player whom their game takes for the owner.
+				When the ship changes hands at that moment, nobody frees it, and nobody else can steer any more. So the
+				server passes the message on to the owner it knows, and remembers it in case the ship is on its way here.
+			*/
+			internal static void LeftHelm(Ship ship, long playerID, long told)
+			{
+				possessions.GetOrCreateValue(ship).Left = playerID;
+				long owner = ship.m_nview.GetZDO().GetOwner();
+				// A message for nobody goes to everybody, and would come straight back here.
+				if (owner == 0L || owner == told) return;
+				SendFirst(ship.m_nview.GetZDO(), owner);
+				ship.m_nview.InvokeRPC(owner, "ReleaseControl", playerID);
+			}
+
+			internal static void TookHelm(Ship ship) => possessions.GetOrCreateValue(ship).Left = 0L;
+
+			internal static void Answered(Ship ship) => possessions.GetOrCreateValue(ship).Asked = 0;
+
+			internal static bool IsConnected(long playerID) =>
+				playerID != 0L && playerID != ZNet.GetUID() && ZNet.instance.GetPeers().Any(peer => peer.m_uid == playerID && peer.IsReady());
+
+			/*
+				Until the owner's game has heard that the ship is theirs, it does nothing with a message for the owner. The
+				ship's own update waits for its turn, and messages don't.
+			*/
+			private static void SendFirst(ZDO zdo, long owner)
+			{
+				ZDOMan.ZDOPeer peer = ZDOMan.instance.m_peers.Find(other => other.m_peer.m_uid == owner);
+				if (peer == null || !peer.ShouldSend(zdo)) return;
+
+				ZPackage package = new ZPackage();
+				ZPackage body = new ZPackage();
+				zdo.Serialize(body);
+				package.Write(0);
+				package.Write(zdo.m_uid);
+				package.Write(zdo.OwnerRevision);
+				package.Write(zdo.DataRevision);
+				package.Write(owner);
+				package.Write(zdo.GetPosition());
+				package.Write(body);
+				package.Write(ZDOID.None);
+				peer.m_peer.m_rpc.Invoke("ZDOData", package);
+				peer.m_zdos[zdo.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(zdo.DataRevision, zdo.OwnerRevision, Time.time);
+			}
+
 			static bool Prefix(ref Ship __instance)
 			{
 				if (CoreVerification.Blocked) return true;
@@ -877,28 +993,83 @@ namespace Serverbound.Features
 				{
 					return false;
 				}
+				// Players who left the game while aboard would count as crew forever, and the ship would sail on without anybody.
+				// The game's own RefreshPlayerList skips the next one after each that it takes out.
+				__instance.m_players.RemoveAll(player => player.GetOwner() == 0L);
 				ZDO zdo = __instance.m_nview.GetZDO();
-				// Don't do anything if a player is using ship's container
-				if (zdo.GetInt("InUse", 0) == 0)
+				Possession possession = possessions.GetOrCreateValue(__instance);
+				possession.Settled = possession.Owner == zdo.GetOwner() && possession.Revision == zdo.OwnerRevision;
+				possession.Owner = zdo.GetOwner();
+				possession.Revision = zdo.OwnerRevision;
+
+				long driver = __instance.m_shipControlls.GetUser();
+				Player driverPlayer = driver != 0L ? Player.GetPlayer(driver) : null;
+				// Whoever quit at the helm would have the ship back as soon as they're aboard again.
+				if (driver != 0L && !driverPlayer && zdo.GetOwner() == ZNet.GetUID())
 				{
-					if (!__instance.m_shipControlls.HaveValidUser())
+					zdo.Set(ZDOVars.s_user, 0L);
+					driver = 0L;
+				}
+				// Whoever owns the ship themselves knows best whether they still steer, and they can take the helm again
+				// without telling anybody. When somebody else owns it and nobody or somebody else steers, the server just
+				// hasn't heard of them yet.
+				Player leaver = possession.Left != 0L ? Player.GetPlayer(possession.Left) : null;
+				if (leaver != null && leaver.GetOwner() == zdo.GetOwner()) possession.Left = 0L;
+				bool left = driver != 0L && possession.Left == driver;
+				if (left && zdo.GetOwner() == ZNet.GetUID()) zdo.Set(ZDOVars.s_user, 0L);
+
+				bool inUse = zdo.GetInt("InUse", 0) != 0;
+				if (!possession.Settled || inUse) possession.Asked = 0;
+				// Don't do anything if a player is using ship's container
+				if (inUse) return false;
+
+				if (left || !__instance.m_shipControlls.HaveValidUser())
+				{
+					__instance.m_lastWaterImpactTime = Time.time;
+					if (!AskOwner(__instance, zdo, possession)) zdo.SetOwner(ZNet.GetUID());
+					return false;
+				}
+				// The driver's Player can be missing on the server for a moment (not instantiated
+				// yet, or just left); keep the current owner until it shows up.
+				if (driverPlayer != null)
+				{
+					long driverID = driverPlayer.GetOwner();
+					if (zdo.GetOwner() != driverID && !AskOwner(__instance, zdo, possession))
 					{
-						__instance.m_lastWaterImpactTime = Time.time;
-						zdo.SetOwner(ZNet.GetUID());
-						return false;
-					}
-					long driver = __instance.m_shipControlls.GetUser();
-					// The driver's Player can be missing on the server for a moment (not instantiated
-					// yet, or just left); keep the current owner until it shows up.
-					Player driverPlayer = driver != 0L ? Player.GetPlayer(driver) : null;
-					if (driverPlayer != null)
-					{
-						long driverID = driverPlayer.GetOwner();
 						Plugin.logger.LogDebug($"UpdateOwner: Setting ship's owner to {driverID}");
 						zdo.SetOwner(driverID);
 					}
 				}
 				return false;
+			}
+
+			/*
+				A player can have opened the hold while "InUse" is still on its way. Taking the ship then would throw away
+				what they do in it. So the server asks for the ship the way a player asks for the hold, and the owner's
+				game hands it over with everything in it, unless the hold is open. A new owner first gets one round of
+				the timer, as their game only knows about the open hold a frame after the ship arrived there, and as they
+				can have taken it to go through a portal with it. Whoever doesn't answer twice loses the ship anyway.
+				Returns false when there is nobody to wait for.
+			*/
+			private static bool AskOwner(Ship ship, ZDO zdo, Possession possession)
+			{
+				if (!IsConnected(zdo.GetOwner())) return false;
+				if (!possession.Settled) return true;
+				if (possession.Asked >= 2) return false;
+				// A raft has no hold to ask for, but it goes through portals too. It looks left behind until the player's game
+				// says where they are.
+				possession.Asked++;
+				Ask(ship, zdo.GetOwner());
+				return true;
+			}
+
+			// Whoever takes the helm can press Use twice and ask twice. So only the timer counts how often nobody answered.
+			internal static bool Ask(Ship ship, long owner)
+			{
+				if (!IsConnected(owner) || !ship.m_nview.m_functions.ContainsKey(RequestOpenHash)) return false;
+
+				ship.m_nview.InvokeRPC(owner, "RPC_RequestOpen", 0L);
+				return true;
 			}
 		}
 

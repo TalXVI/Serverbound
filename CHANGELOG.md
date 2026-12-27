@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.34
+
+- Supports ValheimPerformanceOptimizations 2.5.3.
+- Supports ValheimCommunityPatch 0.52.1 and 0.52.2.
+- Supports ComfortTweaks 3.4.1.
+- Fixes an issue where nobody could steer a ship anymore after it changed owners just as someone let go of the helm.
+- Fixes an issue where items in a ship's hold could disappear or come back when the ship changed owners while someone had the hold open.
+- Fixes an issue where a ship could get left behind when a player took it through a portal.
+- Fixes an issue where a ship sailed on without anybody after its crew left the game.
+- Fixes an issue where a ship sank to the sea floor on the server when it loaded before any item or creature.
+- Fixes an issue where the ground could be missing on the server with ValheimPerformanceOptimizations when a player arrived in an area that was about to unload.
+
 ## 0.1.33
 
 - Supports ValheimPerformanceOptimizations 2.5.1.

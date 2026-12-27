@@ -33,7 +33,7 @@ namespace Serverbound
 	{
 		public const string PluginGUID = "org.serverbound.valheim";
 		public const string PluginName = "Serverbound";
-		public const string PluginVersion = "0.1.33";
+		public const string PluginVersion = "0.1.34";
 
 		private static Plugin context;
 		public static Plugin instance => context;
@@ -90,6 +90,10 @@ namespace Serverbound
 				ServerConsole.Start();
 				consoleStarted = true;
 			}
+
+			// The game only finds out which layer is water when the first item or creature loads.
+			// Until then the server lets its ships fall to the sea floor.
+			Floating.s_waterVolumeMask = LayerMask.GetMask("WaterVolume");
 
 			harmony = new Harmony(PluginGUID);
 

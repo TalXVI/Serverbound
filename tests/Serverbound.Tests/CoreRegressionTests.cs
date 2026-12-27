@@ -9,6 +9,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using HarmonyLog = HarmonyLib.Tools.Logger;
 using Serverbound;
+using Serverbound.Compatibility;
 using Serverbound.FeatureModel;
 using Serverbound.Features;
 using Serverbound.Patching;
@@ -28,6 +29,9 @@ internal static class CoreRegressionTests
     private static List<ZDO> createdDistant = new List<ZDO>();
     private static List<ZDO> removedNear = new List<ZDO>();
     private static List<ZDO> removedDistant = new List<ZDO>();
+    private static readonly List<Vector2s> askedZones = new List<Vector2s>();
+    private static readonly List<Vector2s> pokedZones = new List<Vector2s>();
+    private static Heightmap? ground;
     private static Ship? ship;
     private static int identifier;
 
@@ -159,6 +163,150 @@ internal static class CoreRegressionTests
             scene.Router.m_peers.Clear();
             scene.Grant(target, 100, 200);
             Check(target.GetOwner() == 100, "a disconnected recipient received ownership");
+        });
+
+        Case("everybody who left the game stops counting as crew at once", scene =>
+        {
+            scene.Feature.CreateClassProcessor(typeof(Core.Ship_UpdateOwner_Patch)).Patch();
+            Ship left = Fake<Ship>();
+            left.m_nview = Fake<ZNetView>();
+            left.m_nview.m_zdo = scene.Zdo(1, 100);
+            left.m_shipControlls = Fake<ShipControlls>();
+            Set(left.m_shipControlls, "m_nview", left.m_nview);
+            // Leave the owner alone, this is only about the crew
+            left.m_nview.m_zdo.Set("InUse", 1);
+
+            Player Crew(uint id, long owner)
+            {
+                Player player = Fake<Player>();
+                player.m_nview = Fake<ZNetView>();
+                player.m_nview.m_zdo = scene.Zdo(id, owner);
+                return player;
+            }
+
+            Player aboard = Crew(4, 200);
+            Set(left, "m_players", new List<Player> { Crew(2, 0), Crew(3, 0), aboard, Crew(5, 0) });
+            AccessTools.Method(typeof(Ship), "UpdateOwner").Invoke(left, null);
+            Check(left.m_players.SequenceEqual(new[] { aboard }), "somebody who left the game still counts as crew");
+        });
+
+        Case("a ship only changes hands when its owner's game agrees or doesn't answer", scene =>
+        {
+            scene.Feature.CreateClassProcessor(typeof(Core.ZRoutedRpc_RouteRPC_Patch)).Patch();
+            scene.Feature.CreateClassProcessor(typeof(Core.Ship_UpdateOwner_Patch)).Patch();
+            scene.Feature.CreateClassProcessor(typeof(Core.Container_RPC_OpenResponse_Patch)).Patch();
+            scene.Fixture.Patch(AccessTools.Method(typeof(Core.Container_RPC_OpenResponse_Patch), "Prefix"),
+                transpiler: Hook(nameof(Components)));
+            scene.Fixture.Patch(AccessTools.Method(typeof(Core.ZRoutedRpc_RouteRPC_Patch), "Prefix"),
+                transpiler: Hook(nameof(Components)));
+            scene.Fixture.Patch(AccessTools.Method(typeof(ZRoutedRpc), "RouteRPC"), prefix: Hook(nameof(Route)));
+
+            ZDO target = scene.Zdo(1, 100);
+            ZNetView view = Fake<ZNetView>();
+            view.m_zdo = target;
+            Set(view, "m_functions", new Dictionary<int, RoutedMethodBase>());
+            ZNetScene.s_instance.m_instances[target] = view;
+            Player driver = Fake<Player>();
+            driver.m_nview = Fake<ZNetView>();
+            driver.m_nview.m_zdo = scene.Zdo(2, 200);
+            driver.m_nview.m_zdo.Set(ZDOVars.s_playerID, 2L);
+            ship = Fake<Ship>();
+            ship.m_nview = view;
+            Set(ship, "m_players", new List<Player> { driver });
+            ship.m_shipControlls = Fake<ShipControlls>();
+            Set(ship.m_shipControlls, "m_nview", view);
+            Set(ship.m_shipControlls, "m_ship", ship);
+            int Asked(long player) => routed.Count(rpc => rpc.m_targetPeerID == player && rpc.m_targetZDO == target.m_uid
+                && rpc.m_methodHash == "RPC_RequestOpen".GetStableHashCode());
+            void Tick() => AccessTools.Method(typeof(Ship), "UpdateOwner").Invoke(ship, null);
+            Set(ZNet.instance, "m_peers", new List<ZNetPeer> { Peer(200, new Vector2s(0, 0)), Peer(300, new Vector2s(0, 0)), Peer(400, new Vector2s(0, 0)) });
+
+            var players = Player.s_players.ToArray();
+            Player.s_players.Add(driver);
+            routed.Clear();
+            try
+            {
+                target.SetOwner(300);
+                scene.Grant(target, 300, 200);
+                Check(target.GetLong(ZDOVars.s_user) == 2, "the server doesn't know who steers");
+                Check(target.GetOwner() == 200, "the driver didn't get the ship");
+
+                // Their game only says where they are every two seconds, and the timer is just as fast
+                target.SetOwner(300);
+                for (int i = 0; i < 3; i++) Tick();
+                Check(target.GetOwner() == 300, "a raft was taken from somebody who may be on their way through a portal with it");
+                Tick();
+                Check(target.GetOwner() == 200, "a ship without a hold didn't go to its driver");
+
+                view.Register<long>("RPC_RequestOpen", (sender, player) => { });
+                target.SetOwner(300);
+                scene.Grant(target, 300, 200);
+                Check(target.GetOwner() == 300, "whoever gave the helm away lost what they just did in the hold");
+                Check(Asked(300) == 1, "nobody asked for the ship when its helm was given away");
+                target.SetOwner(100);
+                Tick();
+                Check(target.GetOwner() == 200, "the driver didn't get the ship");
+                routed.Clear();
+
+                target.SetOwner(300);
+                Tick();
+                Check(target.GetOwner() == 300 && Asked(300) == 0, "the ship was wanted back before its new owner's game had it");
+                Tick();
+                Check(target.GetOwner() == 300, "the ship was taken from a player who may have opened its hold");
+                Check(Asked(300) == 1, "nobody asked the owner's game for the ship");
+                target.Set("InUse", 1);
+                Tick();
+                Check(Asked(300) == 1 && target.GetOwner() == 300, "the ship was wanted back while its hold was open");
+                target.Set("InUse", 0);
+                Tick();
+                Check(Asked(300) == 2, "nobody asked for the ship after its hold was closed");
+                target.SetOwner(100);
+                Tick();
+                Check(target.GetOwner() == 200 && Asked(200) == 0, "the driver didn't get the ship from the server at once");
+
+                // The driver pressed Use twice, and the timer comes around before either answer is back
+                target.SetOwner(300);
+                Tick();
+                scene.Grant(target, 300, 200);
+                scene.Grant(target, 300, 200);
+                Tick();
+                Check(target.GetOwner() == 300, "pressing Use twice took the ship from a player who may have opened its hold");
+                target.SetOwner(100);
+                Tick();
+
+                target.SetOwner(300);
+                routed.Clear();
+                for (int i = 0; i < 3; i++) Tick();
+                Check(target.GetOwner() == 300 && Asked(300) == 2, "a slow answer cost the owner the ship");
+                Tick();
+                Check(target.GetOwner() == 200, "an owner who never answers kept the ship");
+
+                // Their game says that the hold is open, and the server hasn't heard anything else about it yet
+                Container hold = Fake<Container>();
+                hold.m_nview = view;
+                var answer = AccessTools.Method(typeof(Container), "RPC_OpenResponse");
+                target.SetOwner(300);
+                for (int i = 0; i < 8; i++)
+                {
+                    Tick();
+                    answer.Invoke(hold, new object[] { 300L, false });
+                }
+                Check(target.GetOwner() == 300, "the ship was taken from somebody who said that they're in its hold");
+
+                Tick();
+                Tick();
+                target.SetOwnerInternal(400);
+                routed.Clear();
+                Tick();
+                Check(target.GetOwner() == 400, "a new owner lost the ship because the last one didn't answer");
+                Tick();
+                Check(Asked(400) == 1, "nobody asked the new owner for the ship");
+            }
+            finally
+            {
+                Player.s_players.Clear();
+                Player.s_players.AddRange(players);
+            }
         });
 
         Case("portal renames and received updates survive incremental save selection", scene =>
@@ -458,6 +606,258 @@ internal static class CoreRegressionTests
             }
         });
 
+        Case("a ship isn't taken from somebody who may be on their way through a portal with it", scene =>
+        {
+            scene.Feature.CreateClassProcessor(typeof(Core.ZDOMan_ReleaseNearbyZDOS_Patch)).Patch();
+            scene.Fixture.Patch(AccessTools.Method(typeof(Core.ZDOMan_ReleaseNearbyZDOS_Patch), "Prefix"),
+                transpiler: Hook(nameof(Components)));
+            scene.Fixture.Patch(AccessTools.Method(typeof(ZDOMan), "FindSectorObjects", new[]
+                { typeof(Vector2s), typeof(SimulationDistance), typeof(List<ZDO>), typeof(List<ZDO>) }), prefix: Hook(nameof(FindAll)));
+            ZoneSystem zones = Fake<ZoneSystem>();
+            zones.m_zoneSize = 64f;
+            zones.m_simulationDistance = new SimulationDistance(1, 1, true);
+            Set(typeof(ZoneSystem), "s_instance", zones);
+            Set(ZNet.instance, "m_simulationDistance", zones.m_simulationDistance);
+            Set(scene.Manager, "m_tempNearObjects", new List<ZDO>());
+            ZNetPeer stays = Peer(300, new Vector2s(0, 0));
+            Set(ZNet.instance, "m_peers", new List<ZNetPeer> { Peer(200, new Vector2s(60, 0)), stays });
+
+            ZDO left = scene.Zdo(1, 200);
+            left.Persistent = true;
+            ship = Fake<Ship>();
+            ship.m_nview = Fake<ZNetView>();
+            ship.m_nview.m_zdo = left;
+            ZNetScene.s_instance.m_instances[left] = ship.m_nview;
+            void Sweep() => AccessTools.Method(typeof(ZDOMan), "ReleaseNearbyZDOS").Invoke(scene.Manager, new object[] { stays.m_refPos, 300L });
+
+            Sweep();
+            Check(left.GetOwner() == 200, "the boat stays behind");
+
+            Set(ZNet.instance, "m_peers", new List<ZNetPeer> { stays });
+            Sweep();
+            Check(left.GetOwner() == 100, "nobody looks after the boat of somebody who left the game");
+        });
+
+        Case("whoever leaves the helm frees it, even while the ship changes hands", scene =>
+        {
+            scene.Feature.CreateClassProcessor(typeof(Core.ZRoutedRpc_RouteRPC_Patch)).Patch();
+            scene.Feature.CreateClassProcessor(typeof(Core.ShipControlls_RPC_ReleaseControl_Patch)).Patch();
+            scene.Feature.CreateClassProcessor(typeof(Core.Ship_UpdateOwner_Patch)).Patch();
+            scene.Fixture.Patch(AccessTools.Method(typeof(Core.ZRoutedRpc_RouteRPC_Patch), "Prefix"),
+                transpiler: Hook(nameof(Components)));
+            scene.Fixture.Patch(AccessTools.Method(typeof(ZRoutedRpc), "RouteRPC"), prefix: Hook(nameof(Route)));
+
+            ZDO target = scene.Zdo(1, 100);
+            ZNetView view = Fake<ZNetView>();
+            view.m_zdo = target;
+            Set(view, "m_functions", new Dictionary<int, RoutedMethodBase>());
+            ZNetScene.s_instance.m_instances[target] = view;
+            Player driver = Fake<Player>();
+            driver.m_nview = Fake<ZNetView>();
+            driver.m_nview.m_zdo = scene.Zdo(2, 200);
+            driver.m_nview.m_zdo.Set(ZDOVars.s_playerID, 2L);
+            ship = Fake<Ship>();
+            ship.m_nview = view;
+            Set(ship, "m_players", new List<Player> { driver });
+            ship.m_shipControlls = Fake<ShipControlls>();
+            Set(ship.m_shipControlls, "m_nview", view);
+            Set(ship.m_shipControlls, "m_ship", ship);
+            var release = AccessTools.Method(typeof(ShipControlls), "RPC_ReleaseControl");
+            view.Register<long>("ReleaseControl", (sender, player) => release.Invoke(ship.m_shipControlls, new object[] { sender, player }));
+            void Tick() => AccessTools.Method(typeof(Ship), "UpdateOwner").Invoke(ship, null);
+            long User() => target.GetLong(ZDOVars.s_user);
+
+            var sent = new Socket();
+            var peer = new ZNetPeer(sent, false) { m_uid = 200 };
+            sent.Other = new Socket();
+            var game = new ZRpc(sent.Other);
+            long heard = 0;
+            game.Register<ZPackage>("ZDOData", (rpc, packet) => { packet.ReadInt(); packet.ReadZDOID(); packet.ReadUShort(); packet.ReadUInt(); heard = packet.ReadLong(); });
+            Set(ZNet.instance, "m_peers", new List<ZNetPeer> { peer, Peer(300, new Vector2s(0, 0)) });
+            Set(scene.Manager, "m_peers", new List<ZDOMan.ZDOPeer> { new ZDOMan.ZDOPeer { m_peer = peer } });
+
+            // The driver's game sends this to whoever owned the ship as far as it knew
+            void Leave(long owner)
+            {
+                var rpc = new ZRoutedRpc.RoutedRPCData { m_senderPeerID = 200, m_targetPeerID = owner,
+                    m_targetZDO = target.m_uid, m_methodHash = "ReleaseControl".GetStableHashCode() };
+                rpc.m_parameters.Write(2L);
+                rpc.m_parameters.SetPos(0);
+                if (owner == 100) AccessTools.Method(typeof(ZRoutedRpc), "HandleRoutedRPC").Invoke(scene.Router, new object[] { rpc });
+                else scene.Router.RouteRPC(rpc);
+            }
+
+            var players = Player.s_players.ToArray();
+            Player.s_players.Add(driver);
+            try
+            {
+                target.Set(ZDOVars.s_user, 2L);
+                target.SetOwner(300);
+                Leave(300);
+                target.SetOwner(100);
+                Tick();
+                Check(User() == 0 && target.GetOwner() == 100, "the helm stayed taken after the ship came back from its old owner");
+
+                // The server hasn't heard yet who steers when the driver leaves again
+                target.SetOwner(300);
+                Leave(300);
+                Tick();
+                target.Set(ZDOVars.s_user, 2L);
+                target.SetOwner(100);
+                Tick();
+                Check(User() == 0 && target.GetOwner() == 100, "the helm stayed taken by somebody who left it before the server heard of them");
+
+                target.Set(ZDOVars.s_user, 2L);
+                Leave(300);
+                Check(User() == 0, "the helm stayed taken because the driver took somebody else for the owner");
+
+                target.Set(ZDOVars.s_user, 2L);
+                target.SetOwner(200);
+                routed.Clear();
+                Leave(100);
+                Check(routed.Any(rpc => rpc.m_targetPeerID == 200 && rpc.m_methodHash == "ReleaseControl".GetStableHashCode()),
+                    "the driver's own game never heard that it has to free the helm");
+                game.Update(0);
+                Check(heard == 200, "the driver's own game doesn't know yet that the ship is theirs, and does nothing");
+                Tick();
+                Check(User() == 2 && target.GetOwner() == 200, "the server took the helm from somebody whose own game decides about it");
+
+                target.SetOwner(300);
+                Leave(300);
+                target.Set("InUse", 1);
+                scene.Grant(target, 300, 200);
+                target.Set("InUse", 0);
+                target.SetOwner(100);
+                Tick();
+                Check(User() == 2 && target.GetOwner() == 200, "somebody who took the helm again lost it");
+
+                // They got the ship with a free helm, and then took the helm again without asking anybody
+                target.Set(ZDOVars.s_user, 0L);
+                target.SetOwner(300);
+                Leave(300);
+                target.SetOwner(200);
+                Tick();
+                target.Set(ZDOVars.s_user, 2L);
+                target.SetOwner(100);
+                Tick();
+                Check(User() == 2 && target.GetOwner() == 200, "somebody who took the helm of their own ship lost it");
+
+                // Somebody else wants it before the server has freed it
+                target.SetOwner(300);
+                Leave(300);
+                target.SetOwner(100);
+                scene.Grant(target, 100, 300, false);
+                Tick();
+                Check(User() == 0 && target.GetOwner() == 100, "nobody could take the helm any more after asking too early");
+
+                // A message for nobody goes to everybody, and that includes the server
+                target.Set(ZDOVars.s_user, 2L);
+                target.SetOwner(0);
+                routed.Clear();
+                Leave(100);
+                Check(routed.Count == 0, "the server kept telling itself about the helm of a ship without an owner");
+                target.SetOwner(100);
+                Tick();
+                Check(User() == 0, "the helm of a ship without an owner stayed taken");
+
+                // They only had it for a moment, and the server still takes somebody else for the driver
+                Player other = Fake<Player>();
+                other.m_nview = Fake<ZNetView>();
+                other.m_nview.m_zdo = scene.Zdo(3, 300);
+                other.m_nview.m_zdo.Set(ZDOVars.s_playerID, 3L);
+                Player.s_players.Add(other);
+                ship.m_players.Add(other);
+                target.Set(ZDOVars.s_user, 3L);
+                target.SetOwner(300);
+                Leave(300);
+                Tick();
+                target.Set(ZDOVars.s_user, 2L);
+                target.SetOwner(100);
+                Tick();
+                Check(User() == 0 && target.GetOwner() == 100, "the helm stayed taken by somebody who had it only for a moment");
+
+                target.Set(ZDOVars.s_user, 2L);
+                Player.s_players.Remove(driver);
+                ship.m_players.Remove(driver);
+                Tick();
+                Player.s_players.Add(driver);
+                ship.m_players.Add(driver);
+                Tick();
+                Check(target.GetOwner() == 100, "somebody who quit at the helm got the ship back just for coming aboard");
+            }
+            finally
+            {
+                Player.s_players.Clear();
+                Player.s_players.AddRange(players);
+            }
+        });
+
+        // ValheimPerformanceOptimizations hands out a zone that's being destroyed again when it's needed in the same tick
+        Case("an arriving player keeps zones that were about to go", scene =>
+        {
+            ZoneSystem zones = Fake<ZoneSystem>();
+            zones.m_zoneSize = 64f;
+            zones.m_zoneTTL = 4f;
+            Set(zones, "m_generatedZones", new HashSet<Vector2s>());
+            zones.m_simulationDistance = new SimulationDistance(1, 1, true);
+            Set(typeof(ZoneSystem), "s_instance", zones);
+            var loaded = (System.Collections.IDictionary)Activator.CreateInstance(AccessTools.Field(typeof(ZoneSystem), "m_zones").FieldType)!;
+            Set(zones, "m_zones", loaded);
+            Set(ZNet.instance, "m_simulationDistance", zones.m_simulationDistance);
+
+            Vector2s center = new Vector2s(3, 0);
+            AddLoadedZones(loaded, center, 1, classic: true);
+            foreach (ZoneSystem.ZoneData zone in zones.m_zones.Values) zone.m_ttl = 3.95f;
+
+            Set(ZNet.instance, "m_peers", new List<ZNetPeer> { Peer(1, center) });
+            Check(PatchCore(scene.Plugin), "supported original Core did not install");
+
+            void Replace(MethodBase method, string with) => scene.Fixture.Patch(method, prefix: Hook(with));
+            Replace(AccessTools.Method(typeof(ZNet), "GetConnectionStatus"), nameof(Connected));
+            Replace(AccessTools.PropertyGetter(typeof(ZoneSystem), "LocationsGenerated"), nameof(Yes));
+            Replace(AccessTools.PropertyGetter(typeof(Time), "fixedTime"), nameof(Tick));
+            Replace(AccessTools.PropertyGetter(typeof(Time), "deltaTime"), nameof(Tick));
+            Replace(AccessTools.Method(typeof(ZNetScene), "HaveInstanceInSector"), nameof(No));
+            Replace(AccessTools.Method(typeof(UnityEngine.Object), "Destroy", new[] { typeof(UnityEngine.Object) }), nameof(No));
+            Replace(AccessTools.Method(typeof(ZoneSystem), "CreateGhostZones", new[] { typeof(Vector3) }), nameof(No));
+            Replace(AccessTools.Method(typeof(ZoneSystem), "SpawnZone"), nameof(No));
+            Replace(AccessTools.Method(typeof(ZoneSystem), "UpdatePrefabLifetimes"), nameof(No));
+
+            AccessTools.Method(typeof(ZoneSystem), "Update").Invoke(zones, null);
+            Check(loaded.Count == 9, "a zone was destroyed in the tick in which a player arrived");
+        });
+
+        // ValheimPerformanceOptimizations only starts eight new zones per zone update. The game's own update starts
+        // the count over even on an empty server, so other mods can always load zones there.
+        Case("mods can keep loading zones on an empty server", scene =>
+        {
+            var wanted = new List<Vector2s>();
+            EmptyServer(scene, (zones, vendorZones) =>
+            {
+                for (int x = 0; x < 20; x++)
+                {
+                    Vector2s zone = new Vector2s(x, 5);
+                    wanted.Add(zone);
+                    zones.SpawnZone(zone, ZoneSystem.SpawnMode.Client, out _);
+                    AccessTools.Method(typeof(ZoneSystem), "Update").Invoke(zones, null);
+                }
+            });
+            Check(askedZones.SequenceEqual(wanted), $"only {askedZones.Count} of {wanted.Count} zones were asked for");
+        });
+
+        Case("zones whose ground is ready don't keep their place on an empty server", scene =>
+        {
+            Vector2s zone = new Vector2s(7, 7);
+            EmptyServer(scene, (zones, vendorZones) =>
+            {
+                scene.Fixture.Patch(AccessTools.Method(typeof(ZoneSystem), "PokeLocalZone"), prefix: Hook(nameof(Poke)));
+                AccessTools.StaticFieldRefAccess<Dictionary<Vector2s, Heightmap>>(AccessTools.Field(vendorZones, "SkippedHeightmapByZone"))().Add(zone, ground!);
+                AccessTools.StaticFieldRefAccess<Dictionary<Heightmap, bool>>(AccessTools.Field(vendorZones, "HeightmapFinished"))().Add(ground!, true);
+                AccessTools.Method(typeof(ZoneSystem), "Update").Invoke(zones, null);
+            });
+            Check(pokedZones.SequenceEqual(new[] { zone }), "a finished zone was never loaded");
+        });
+
         Case("overlapping ready areas exclude incomplete backlogs from the creation budget", scene =>
         {
             ZoneSystem zones = Fake<ZoneSystem>();
@@ -654,6 +1054,97 @@ internal static class CoreRegressionTests
         return false;
     }
 
+    // The real ValheimPerformanceOptimizations, a server without players and ground that's never ready
+    private static void EmptyServer(Scene scene, Action<ZoneSystem, Type> action)
+    {
+        const string vendor = "dev.ontrigger.vpo";
+        const string patches = "ValheimPerformanceOptimizations.Patches.";
+        Assembly vpo = Assembly.Load("ValheimPerformanceOptimizations");
+        Type vendorZones = vpo.GetType(patches + "HeightmapGeneration.ThreadedHeightmapCollisionBakePatch", true)!;
+        askedZones.Clear();
+        pokedZones.Clear();
+        ground = Fake<Heightmap>();
+
+        ZoneSystem zones = Fake<ZoneSystem>();
+        zones.m_zoneSize = 64f;
+        zones.m_simulationDistance = new SimulationDistance(1, 1, true);
+        zones.m_zonePrefab = Fake<GameObject>();
+        Set(zones, "m_zones", new Dictionary<Vector2s, ZoneSystem.ZoneData>());
+        Set(zones, "m_generatedZones", new HashSet<Vector2s>());
+        Set(typeof(ZoneSystem), "s_instance", zones);
+        Set(ZNet.instance, "m_simulationDistance", zones.m_simulationDistance);
+        Set(ZNet.instance, "m_peers", new List<ZNetPeer>());
+
+        void Replace(MethodBase method, string with) => scene.Fixture.Patch(method, prefix: Hook(with));
+        Replace(AccessTools.Method(typeof(ZNet), "GetConnectionStatus"), nameof(Connected));
+        Replace(AccessTools.PropertyGetter(typeof(ZoneSystem), "LocationsGenerated"), nameof(Yes));
+        Replace(AccessTools.PropertyGetter(typeof(Time), "fixedTime"), nameof(Tick));
+        Replace(AccessTools.PropertyGetter(typeof(Time), "deltaTime"), nameof(Tick));
+        Replace(AccessTools.PropertyGetter(typeof(Time), "time"), nameof(Tick));
+        Replace(AccessTools.Method(typeof(ZoneSystem), "UpdatePrefabLifetimes"), nameof(No));
+        Replace(AccessTools.PropertyGetter(typeof(HeightmapBuilder), "instance"), nameof(Builder));
+        Replace(AccessTools.Method(typeof(HeightmapBuilder), "IsTerrainReady"), nameof(AskForGround));
+        Replace(AccessTools.Method(typeof(GameObject), "GetComponentInChildren", new[] { typeof(Type), typeof(bool) }), nameof(Ground));
+
+        var harmony = new Harmony(vendor);
+        try
+        {
+            Check(PatchCore(scene.Plugin), "supported original Core did not install");
+            harmony.PatchAll(vpo.GetType(patches + "ObjectManagement.ZNetSceneObjectManagementPatch", true)!);
+            harmony.PatchAll(vpo.GetType(patches + "ObjectManagement.ZDOManReleaseNearbyPatch", true)!);
+            foreach ((string target, string hook) in new[] { ("SpawnZone", "SpawnZone"),
+                ("CreateLocalZones", "CreateLocalZonesPatch"), ("CreateGhostZones", "CreateGhostZonesPatch") })
+            {
+                harmony.Patch(AccessTools.Method(typeof(ZoneSystem), target), prefix: new HarmonyMethod(AccessTools.Method(vendorZones, hook)));
+            }
+            Set(vendorZones, "_terrainRequestsThisScan", 0);
+            SimulationPatch.Prepare(guid => guid == vendor ? vpo : null);
+            SimulationPatch.Verify();
+            Check(SimulationPatch.Active, "the takeover did not apply");
+            action(zones, vendorZones);
+        }
+        finally
+        {
+            ((System.Collections.IDictionary)AccessTools.Field(vendorZones, "SkippedHeightmapByZone").GetValue(null)).Clear();
+            ((System.Collections.IDictionary)AccessTools.Field(vendorZones, "HeightmapFinished").GetValue(null)).Clear();
+            SimulationPatch.Deactivate();
+            SimulationPatch.RestoreVendors();
+            harmony.UnpatchSelf();
+        }
+    }
+
+    private static bool Builder(ref HeightmapBuilder __result)
+    {
+        __result = (HeightmapBuilder)FormatterServices.GetUninitializedObject(typeof(HeightmapBuilder));
+        return false;
+    }
+
+    private static bool AskForGround(Vector3 __0, ref bool __result)
+    {
+        askedZones.Add(ZoneSystem.GetZone(__0));
+        __result = false;
+        return false;
+    }
+
+    private static bool Ground(ref Component __result)
+    {
+        __result = ground!;
+        return false;
+    }
+
+    private static bool Poke(Vector2s __0, ref bool __result)
+    {
+        pokedZones.Add(__0);
+        __result = true;
+        return false;
+    }
+
+    private static bool FindAll(ZDOMan __instance, List<ZDO> __2)
+    {
+        __2.AddRange(__instance.m_objectsByID.Values);
+        return false;
+    }
+
     private static void RecordSectorQuery(Vector2s __0) => sectorQueries.Add(__0);
 
     private static bool CaptureObjectCreation(ZDO __0, ref GameObject __result)
@@ -726,6 +1217,29 @@ internal static class CoreRegressionTests
         return zdo;
     }
     private static Ship? ShipFor(Component _) => ship;
+
+    private static bool Connected(ref ZNet.ConnectionStatus __result)
+    {
+        __result = ZNet.ConnectionStatus.Connected;
+        return false;
+    }
+
+    private static bool Tick(ref float __result)
+    {
+        __result = 0.2f;
+        return false;
+    }
+
+    private static bool Yes(ref bool __result)
+    {
+        __result = true;
+        return false;
+    }
+
+    private static bool No() => false;
+
+    private static readonly List<ZRoutedRpc.RoutedRPCData> routed = new List<ZRoutedRpc.RoutedRPCData>();
+    private static void Route(ZRoutedRpc.RoutedRPCData rpcData) => routed.Add(rpcData);
 
     private static IEnumerable<CodeInstruction> Components(IEnumerable<CodeInstruction> input) => input.Select(i =>
         i.operand is MethodInfo m && m.Name == "GetComponent" && m.IsGenericMethod && m.GetGenericArguments()[0] == typeof(Ship)
@@ -827,11 +1341,11 @@ internal static class CoreRegressionTests
             return zdo;
         }
 
-        internal ZPackage Grant(ZDO target, long sender, long recipient)
+        internal ZPackage Grant(ZDO target, long sender, long recipient, bool granted = true)
         {
             var rpc = new ZRoutedRpc.RoutedRPCData { m_senderPeerID = sender, m_targetPeerID = recipient,
                 m_targetZDO = target.m_uid, m_methodHash = "RequestRespons".GetStableHashCode() };
-            rpc.m_parameters.Write(true);
+            rpc.m_parameters.Write(granted);
             rpc.m_parameters.SetPos(0);
             // Exercise the route boundary for local owner responses and forwarded grants.
             Router.RouteRPC(rpc);
