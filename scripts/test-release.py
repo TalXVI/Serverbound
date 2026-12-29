@@ -41,7 +41,7 @@ class ReleaseTests(unittest.TestCase):
         self.payload = {member: ("fixture " + member).encode() for member in validation["MEMBERS"]}
         self.payload[DLL_MEMBER] = b"tested plugin fixture"
         manifest = {"name": "Serverbound", "version_number": "0.1.0", "description": "Fixture",
-                    "website_url": "https://github.com/TalXVI/Serverbound",
+                    "website_url": "https://github.com/Txlents/Serverbound",
                     "dependencies": ["denikson-BepInExPack_Valheim-5.4.2351"]}
         self.payload["manifest.json"] = json.dumps(manifest).encode()
         for name, content in self.payload.items():

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.35
+
+- The link to this mod's GitHub page now uses its new address.
+
 ## 0.1.34
 
 - Supports ValheimPerformanceOptimizations 2.5.3.

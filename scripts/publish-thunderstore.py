@@ -21,7 +21,7 @@ TEAM = "Talent"
 COMMUNITY = "valheim"
 CATEGORIES = ["mods", "server-side", "client-side", "utility"]
 # Thunderstore refuses urllib's default User-Agent.
-USER_AGENT = "Serverbound-release (+https://github.com/TalXVI/Serverbound)"
+USER_AGENT = "Serverbound-release (+https://github.com/Txlents/Serverbound)"
 
 
 def request(method, url, token=None, body=None, data=None, headers=None):

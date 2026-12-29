@@ -35,7 +35,7 @@ def verify_archive(path, data, root=ROOT, release_tag=None):
             raise RuntimeError("Packaged manifest differs from tagged sources.")
         if manifest["name"] != "Serverbound" or manifest["version_number"] != approved["version"]:
             raise RuntimeError("Wrong package identity.")
-        if manifest["website_url"] != "https://github.com/TalXVI/Serverbound" or manifest["dependencies"] != ["denikson-BepInExPack_Valheim-5.4.2351"]:
+        if manifest["website_url"] != "https://github.com/Txlents/Serverbound" or manifest["dependencies"] != ["denikson-BepInExPack_Valheim-5.4.2351"]:
             raise RuntimeError("Wrong package website or dependencies.")
         for name in MEMBERS:
             if name == DLL_MEMBER:

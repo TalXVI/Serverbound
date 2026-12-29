@@ -33,7 +33,7 @@ namespace Serverbound
 	{
 		public const string PluginGUID = "org.serverbound.valheim";
 		public const string PluginName = "Serverbound";
-		public const string PluginVersion = "0.1.34";
+		public const string PluginVersion = "0.1.35";
 
 		private static Plugin context;
 		public static Plugin instance => context;
