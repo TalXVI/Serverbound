@@ -100,10 +100,18 @@ internal static class ClientSimulationTests
             AccessTools.Method(skills, "RegisterRpc").Invoke(null, new object[] { ZRoutedRpc.instance });
             AccessTools.Method(skills, "RegisterRpc").Invoke(null, new object[] { ZRoutedRpc.instance });
         });
-        Case("suppresses owner bonuses on clients receiving server-owned mining broadcasts", () =>
+        Case("filters mining bonuses only on builds that broadcast them", () =>
         {
             InitializeSkills(impact);
             AccessTools.Method(skills, "Status").Invoke(null, new object[] { 100L, true });
+            if (SimulationTests.SyncedSkills(impact))
+            {
+                MethodInfo bonus = AccessTools.DeclaredMethod(impact.GetType("ImpactfulSkills.patches.Mining+Minerock5DestroyPatch", true), "Postfix");
+                Check(Harmony.GetPatchInfo(bonus)?.Prefixes.Any(p => p.owner == "org.serverbound.valheim.OwnerSkills") != true,
+                    "client still filters owner-only mining drops");
+                return;
+            }
+
             var rock = Fake<MineRock5>(); var view = Fake<ZNetView>();
             ZDO zdo = (ZDO)FormatterServices.GetUninitializedObject(typeof(ZDO)); zdo.m_uid = new ZDOID(400, 1); zdo.SetOwnerInternal(100);
             AccessTools.Field(typeof(ZNetView), "m_zdo").SetValue(view, zdo); AccessTools.Field(typeof(MineRock5), "m_nview").SetValue(rock, view);

@@ -31,6 +31,7 @@ namespace Serverbound.Compatibility
         private static readonly ConditionalWeakTable<ZRoutedRpc, object> registrations = new ConditionalWeakTable<ZRoutedRpc, object>();
         private static Assembly? impact;
         private static bool prepared, server, installed, coreOnServer;
+        private static bool legacySkills;
         private static float nextPublish;
         private static float nextHello;
         private static AccessTools.FieldRef<Skills.SkillType> animalSkill = null!, voyagingSkill = null!;
@@ -82,15 +83,26 @@ namespace Serverbound.Compatibility
                 return;
             }
             impact = skills;
-            Type valConfig = Guard.Type(skills, "ImpactfulSkills.ValConfig");
             animalSkill = StaticRef<Skills.SkillType>(Guard.Type(skills, "ImpactfulSkills.patches.AnimalWhisper"), "AnimalHandling");
-            animalRange = StaticRef<ConfigEntry<float>>(valConfig, "AnimalHandlingLootRange");
-            animalEnabled = StaticRef<ConfigEntry<bool>>(valConfig, "EnableAnimalWhisper");
-            miningEnabled = StaticRef<ConfigEntry<bool>>(valConfig, "EnableMining");
-            woodEnabled = StaticRef<ConfigEntry<bool>>(valConfig, "EnableWoodcutting");
             voyagingSkill = StaticRef<Skills.SkillType>(Guard.Type(skills, "ImpactfulSkills.patches.Voyaging"), "VoyagingSkill");
-            treeBonus = Guard.Method(Guard.Type(skills, "ImpactfulSkills.patches.Woodcutting"), "IncreaseTreeDrops", typeof(void), typeof(TreeBase));
-            treeDrops = (Action<TreeBase>)Delegate.CreateDelegate(typeof(Action<TreeBase>), treeBonus);
+
+            var harmony = new Harmony(Owner);
+            legacySkills = skills.GetName().Version < new System.Version(0, 30, 0, 0);
+            if (legacySkills)
+            {
+                Type valConfig = Guard.Type(skills, "ImpactfulSkills.ValConfig");
+                animalRange = StaticRef<ConfigEntry<float>>(valConfig, "AnimalHandlingLootRange");
+                animalEnabled = StaticRef<ConfigEntry<bool>>(valConfig, "EnableAnimalWhisper");
+                miningEnabled = StaticRef<ConfigEntry<bool>>(valConfig, "EnableMining");
+                woodEnabled = StaticRef<ConfigEntry<bool>>(valConfig, "EnableWoodcutting");
+
+                treeBonus = Guard.Method(Guard.Type(skills, "ImpactfulSkills.patches.Woodcutting"), "IncreaseTreeDrops", typeof(void), typeof(TreeBase));
+                treeDrops = (Action<TreeBase>)Delegate.CreateDelegate(typeof(Action<TreeBase>), treeBonus);
+
+                MethodInfo miningHook = AccessTools.DeclaredMethod(Guard.Type(skills, "ImpactfulSkills.patches.Mining+Minerock5DestroyPatch"), "Postfix");
+                harmony.Patch(miningHook, prefix: Guard.Hook(typeof(OwnerSkillPatch), nameof(OncePerMiningArea)));
+            }
+
             Type? caps = skills.GetType("ImpactfulSkills.SkillCaps");
             if (caps != null)
             {
@@ -98,15 +110,14 @@ namespace Serverbound.Compatibility
                 MethodInfo cap = Guard.Method(caps, "BonusFactor", typeof(float), typeof(float), typeof(ConfigEntry<bool>));
                 capFactor = (Func<float, ConfigEntry<bool>, float>)Delegate.CreateDelegate(typeof(Func<float, ConfigEntry<bool>, float>), cap);
             }
-            var harmony = new Harmony(Owner);
+
             harmony.Patch(Guard.Method(typeof(Player), "SetLocalPlayer", typeof(void)), postfix: Guard.Hook(typeof(OwnerSkillPatch), nameof(Publish)));
             harmony.Patch(Guard.Method(typeof(Player), "FixedUpdate", typeof(void)), postfix: Guard.Hook(typeof(OwnerSkillPatch), nameof(PublishPeriodic)));
             foreach (string name in new[] { "RaiseSkill", "LowerAllSkills", "Load", "CheatRaiseSkill" })
                 harmony.Patch(AccessTools.DeclaredMethod(typeof(Skills), name), postfix: Guard.Hook(typeof(OwnerSkillPatch), nameof(PublishAfterSkillChange)));
             harmony.Patch(AccessTools.Constructor(typeof(ZRoutedRpc), new[] { typeof(bool) }), postfix: Guard.Hook(typeof(OwnerSkillPatch), nameof(RegisterRpc)));
             harmony.Patch(AccessTools.DeclaredMethod(typeof(ZNet), "Shutdown"), postfix: Guard.Hook(typeof(OwnerSkillPatch), nameof(Reset)));
-            MethodInfo miningHook = AccessTools.DeclaredMethod(Guard.Type(skills, "ImpactfulSkills.patches.Mining+Minerock5DestroyPatch"), "Postfix");
-            harmony.Patch(miningHook, prefix: Guard.Hook(typeof(OwnerSkillPatch), nameof(OncePerMiningArea)));
+
             prepared = true;
             CompatibilityInstaller.Info("OwnerSkills: state publisher and XP RPC registered; server integration awaits Core verification.");
         }
@@ -119,75 +130,26 @@ namespace Serverbound.Compatibility
             try
             {
                 var harmony = new Harmony(Owner);
-                foreach ((Type type, string name, Type[] args) in new[]
-                {
-                    (typeof(MineRock), "RPC_Hit", new[] { typeof(long), typeof(HitData), typeof(int) }),
-                    (typeof(MineRock5), "RPC_Damage", new[] { typeof(long), typeof(HitData), typeof(int) }),
-                    (typeof(TreeBase), "RPC_Damage", new[] { typeof(long), typeof(HitData) }),
-                    (typeof(TreeLog), "RPC_Damage", new[] { typeof(long), typeof(HitData) }),
-                    (typeof(Destructible), "RPC_Damage", new[] { typeof(long), typeof(HitData) })
-                })
-                {
-                    MethodInfo method = Guard.Method(type, name, typeof(void), args);
-                    harmony.Patch(method, prefix: Guard.Hook(typeof(OwnerSkillPatch), nameof(BeginDamage), Priority.First),
-                        finalizer: Guard.Hook(typeof(OwnerSkillPatch), nameof(EndScope)));
-                }
-                foreach ((Type type, string name, string begin) in new[]
-                {
-                    (typeof(Tameable), "DecreaseRemainingTime", nameof(BeginTaming)),
-                    (typeof(CharacterDrop), "GenerateDropList", nameof(BeginLoot)),
-                    (typeof(Tameable), "OnDeath", nameof(BeginSlaughter))
-                }) harmony.Patch(AccessTools.DeclaredMethod(type, name), prefix: Guard.Hook(typeof(OwnerSkillPatch), begin, Priority.First),
-                    finalizer: Guard.Hook(typeof(OwnerSkillPatch), nameof(EndScope)));
                 foreach ((MethodInfo method, string begin) in new[]
                 {
                     (Guard.Method(typeof(Beehive), "CheckBiome", typeof(bool)), nameof(BeginHive)),
-                    (Guard.Method(typeof(Plant), "UpdateHealth", typeof(void), typeof(double)), nameof(BeginPlant)),
-                    (Guard.Method(typeof(WearNTear), "RPC_Damage", typeof(void), typeof(long), typeof(HitData)), nameof(BeginShipDamage)),
-                    (AccessTools.DeclaredMethod(typeof(ImpactEffect), "OnCollisionEnter"), nameof(BeginShipImpact))
+                    (Guard.Method(typeof(Plant), "UpdateHealth", typeof(void), typeof(double)), nameof(BeginPlant))
                 }) harmony.Patch(method, prefix: Guard.Hook(typeof(OwnerSkillPatch), begin, Priority.First),
                     finalizer: Guard.Hook(typeof(OwnerSkillPatch), nameof(EndScope)));
 
-                foreach (string name in new[]
-                {
-                    "ImpactfulSkills.patches.Mining+MinerockDropsPatch",
-                    "ImpactfulSkills.patches.Mining+Minerock5DestroyPatch",
-                    "ImpactfulSkills.patches.Mining+IncreaseDropsFromDestructibleRock",
-                    "ImpactfulSkills.patches.Woodcutting+IncreaseDropsFromTree",
-                    "ImpactfulSkills.patches.Woodcutting+IncreaseDropsFromDestructibleTree",
-                    "ImpactfulSkills.patches.AnimalWhisper+IncreaseTamingSpeed",
-                    "ImpactfulSkills.patches.AnimalWhisper+ScaleTamedAnimalLoot",
-                    "ImpactfulSkills.patches.AnimalWhisper+TamedAnimalSlaughterXP"
-                })
-                {
-                    Type type = Guard.Type(impact, name);
-                    MethodInfo method = AccessTools.DeclaredMethod(type, name.Contains("MinerockDropsPatch") ? "ApplyIncreasedMiningDrops"
-                        : name.Contains("IncreaseDropsFromTree") || name.Contains("Minerock5DestroyPatch")
-                          || name.Contains("ScaleTamedAnimalLoot") || name.Contains("TamedAnimalSlaughterXP") ? "Postfix" : "Prefix");
-                    harmony.Patch(method, transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(RewriteContext)));
-                }
-                foreach (string type in new[] { "Mining", "Woodcutting" })
-                    harmony.Patch(AccessTools.DeclaredMethod(Guard.Type(impact, "ImpactfulSkills.patches." + type),
-                        type == "Mining" ? "IncreaseMiningDrops" : "IncreaseWoodDrops"),
-                        transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(RewriteContext)));
-                foreach ((string type, string name) in new[]
-                {
-                    ("AnimalWhisper+BehivesInAnyBiome", "Prefix"),
-                    ("PlantBiome", "IsBiomeUnrestricted"),
-                    ("Voyaging+ShipDamageReduction", "Prefix"),
-                    ("Voyaging+ShipDamageImpactReduction", "ImpactDamagesSelf")
-                }) harmony.Patch(AccessTools.DeclaredMethod(Guard.Type(impact, "ImpactfulSkills.patches." + type), name),
-                    transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(RewriteContext)));
-                harmony.Patch(treeBonus, prefix: Guard.Hook(typeof(OwnerSkillPatch), nameof(HasTreeActor)));
+                Type plants = Guard.Type(impact, "ImpactfulSkills.patches.PlantBiome");
+                MethodInfo plantRule = legacySkills
+                    ? Guard.Method(plants, "IsBiomeUnrestricted", typeof(bool), typeof(Plant))
+                    : Guard.Method(plants, "LocalPlayerIsUnrestricted", typeof(bool));
+                Type hives = Guard.Type(impact, "ImpactfulSkills.patches.AnimalWhisper+BehivesInAnyBiome");
+                MethodInfo hiveRule = Guard.Method(hives, "Prefix", typeof(bool), typeof(Beehive), typeof(bool).MakeByRefType());
 
-                var tree = SimulationPatch.ExactHook(typeof(TreeBase), "RPC_Damage",
-                    AccessTools.DeclaredMethod(Guard.Type(impact, "ImpactfulSkills.patches.Woodcutting+DamageHandler_Apply_Patch"), "Transpiler"),
-                    "MidnightsFX.ImpactfulSkills", HarmonyPatchType.Transpiler);
-                // Validate the unmodified body before removing any vendor registration.
-                FixTreeAnchor(PatchProcessor.GetOriginalInstructions(tree.Target)).ToArray();
-                removed.Add(tree); harmony.Unpatch(tree.Target, tree.Hook.PatchMethod);
-                harmony.Patch(tree.Target, transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(FixTreeAnchor)));
-                SimulationPatch.RememberRemoved(tree);
+                harmony.Patch(plantRule, transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(RewriteContext)));
+                harmony.Patch(hiveRule, transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(RewriteContext)));
+
+                // ImpactfulSkills 0.30.0 handles drops, animal XP and ship damage on the owner.
+                if (legacySkills) InstallLegacyHooks(harmony, impact, removed);
+
                 installed = true;
                 CompatibilityInstaller.Info("OwnerSkills: APPLIED; owner-side calculations use replicated actor skills; original formulas and server ownership retained.");
             }
@@ -205,6 +167,76 @@ namespace Serverbound.Compatibility
                 }
                 CompatibilityInstaller.Error("OwnerSkills: NOT APPLIED; required launch gate failed. " + error);
             }
+        }
+
+        private static void InstallLegacyHooks(Harmony harmony, Assembly impact,
+            List<(MethodBase Target, Patch Hook, HarmonyPatchType Kind)> removed)
+        {
+            foreach ((Type type, string name, Type[] args) in new[]
+            {
+                (typeof(MineRock), "RPC_Hit", new[] { typeof(long), typeof(HitData), typeof(int) }),
+                (typeof(MineRock5), "RPC_Damage", new[] { typeof(long), typeof(HitData), typeof(int) }),
+                (typeof(TreeBase), "RPC_Damage", new[] { typeof(long), typeof(HitData) }),
+                (typeof(TreeLog), "RPC_Damage", new[] { typeof(long), typeof(HitData) }),
+                (typeof(Destructible), "RPC_Damage", new[] { typeof(long), typeof(HitData) })
+            })
+            {
+                MethodInfo method = Guard.Method(type, name, typeof(void), args);
+                harmony.Patch(method, prefix: Guard.Hook(typeof(OwnerSkillPatch), nameof(BeginDamage), Priority.First),
+                    finalizer: Guard.Hook(typeof(OwnerSkillPatch), nameof(EndScope)));
+            }
+            foreach ((Type type, string name, string begin) in new[]
+            {
+                (typeof(Tameable), "DecreaseRemainingTime", nameof(BeginTaming)),
+                (typeof(CharacterDrop), "GenerateDropList", nameof(BeginLoot)),
+                (typeof(Tameable), "OnDeath", nameof(BeginSlaughter))
+            }) harmony.Patch(AccessTools.DeclaredMethod(type, name), prefix: Guard.Hook(typeof(OwnerSkillPatch), begin, Priority.First),
+                finalizer: Guard.Hook(typeof(OwnerSkillPatch), nameof(EndScope)));
+            foreach ((MethodInfo method, string begin) in new[]
+            {
+                (Guard.Method(typeof(WearNTear), "RPC_Damage", typeof(void), typeof(long), typeof(HitData)), nameof(BeginShipDamage)),
+                (AccessTools.DeclaredMethod(typeof(ImpactEffect), "OnCollisionEnter"), nameof(BeginShipImpact))
+            }) harmony.Patch(method, prefix: Guard.Hook(typeof(OwnerSkillPatch), begin, Priority.First),
+                finalizer: Guard.Hook(typeof(OwnerSkillPatch), nameof(EndScope)));
+
+            foreach (string name in new[]
+            {
+                "ImpactfulSkills.patches.Mining+MinerockDropsPatch",
+                "ImpactfulSkills.patches.Mining+Minerock5DestroyPatch",
+                "ImpactfulSkills.patches.Mining+IncreaseDropsFromDestructibleRock",
+                "ImpactfulSkills.patches.Woodcutting+IncreaseDropsFromTree",
+                "ImpactfulSkills.patches.Woodcutting+IncreaseDropsFromDestructibleTree",
+                "ImpactfulSkills.patches.AnimalWhisper+IncreaseTamingSpeed",
+                "ImpactfulSkills.patches.AnimalWhisper+ScaleTamedAnimalLoot",
+                "ImpactfulSkills.patches.AnimalWhisper+TamedAnimalSlaughterXP"
+            })
+            {
+                Type type = Guard.Type(impact, name);
+                MethodInfo method = AccessTools.DeclaredMethod(type, name.Contains("MinerockDropsPatch") ? "ApplyIncreasedMiningDrops"
+                    : name.Contains("IncreaseDropsFromTree") || name.Contains("Minerock5DestroyPatch")
+                      || name.Contains("ScaleTamedAnimalLoot") || name.Contains("TamedAnimalSlaughterXP") ? "Postfix" : "Prefix");
+                harmony.Patch(method, transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(RewriteContext)));
+            }
+            foreach (string type in new[] { "Mining", "Woodcutting" })
+                harmony.Patch(AccessTools.DeclaredMethod(Guard.Type(impact, "ImpactfulSkills.patches." + type),
+                    type == "Mining" ? "IncreaseMiningDrops" : "IncreaseWoodDrops"),
+                    transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(RewriteContext)));
+            foreach ((string type, string name) in new[]
+            {
+                ("Voyaging+ShipDamageReduction", "Prefix"),
+                ("Voyaging+ShipDamageImpactReduction", "ImpactDamagesSelf")
+            }) harmony.Patch(AccessTools.DeclaredMethod(Guard.Type(impact, "ImpactfulSkills.patches." + type), name),
+                transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(RewriteContext)));
+            harmony.Patch(treeBonus, prefix: Guard.Hook(typeof(OwnerSkillPatch), nameof(HasTreeActor)));
+
+            var tree = SimulationPatch.ExactHook(typeof(TreeBase), "RPC_Damage",
+                AccessTools.DeclaredMethod(Guard.Type(impact, "ImpactfulSkills.patches.Woodcutting+DamageHandler_Apply_Patch"), "Transpiler"),
+                "MidnightsFX.ImpactfulSkills", HarmonyPatchType.Transpiler);
+            // Validate the unmodified body before removing any vendor registration.
+            FixTreeAnchor(PatchProcessor.GetOriginalInstructions(tree.Target)).ToArray();
+            removed.Add(tree); harmony.Unpatch(tree.Target, tree.Hook.PatchMethod);
+            harmony.Patch(tree.Target, transpiler: Guard.Hook(typeof(OwnerSkillPatch), nameof(FixTreeAnchor)));
+            SimulationPatch.RememberRemoved(tree);
         }
 
         private static AccessTools.FieldRef<T> StaticRef<T>(Type type, string name)

@@ -40,6 +40,7 @@ internal static class ServerSkillTests
     private static int sequence;
     private static bool countSkillReads;
 
+    private static bool SyncedSkills => SimulationTests.SyncedSkills(impact);
     private static bool VendorOwnsTaming => impact.GetName().Version >= new System.Version(0, 25, 0, 0);
     private static Skills.SkillType Animal => (Skills.SkillType)AccessTools.Field(impact.GetType("ImpactfulSkills.patches.AnimalWhisper", true), "AnimalHandling").GetValue(null);
 
@@ -60,6 +61,11 @@ internal static class ServerSkillTests
                 AccessTools.Method(skills, "Reset").Invoke(null, null);
             }
         });
+        void LegacyCase(string name, Action action)
+        {
+            if (!SyncedSkills) Case(name, action);
+        }
+
         Case("reads each remote player's actual replicated factors, including zero", () =>
         {
             Player first = NewPlayer(101, 0), second = NewPlayer(102, 1);
@@ -111,7 +117,7 @@ internal static class ServerSkillTests
             }
             Check(Actor() == null, "actor retained after scope");
         });
-        Case("missing skill data lets damage proceed without a bonus actor", () =>
+        LegacyCase("missing skill data lets damage proceed without a bonus actor", () =>
         {
             attacker = NewPlayer(105, 0.5f);
             Set(View(attacker).GetZDO(), "Serverbound.skillProtocol", 0);
@@ -124,7 +130,7 @@ internal static class ServerSkillTests
             Call("BeginDamage", args);
             using ((IDisposable)args[2]!) Check(Actor() == attacker, "disabled feature interfered");
         });
-        Case("server mining notifications pay a bonus only once per destroyed area", () =>
+        LegacyCase("server mining notifications pay a bonus only once per destroyed area", () =>
         {
             var rock = Fake<MineRock5>(); ZNetView view = Fake<ZNetView>();
             ZDO zdo = Zdo(500); zdo.SetOwnerInternal(100); AccessTools.Field(typeof(ZNetView), "m_zdo").SetValue(view, zdo);
@@ -170,15 +176,26 @@ internal static class ServerSkillTests
             var drop = Fake<CharacterDrop>(); Character character = Fake<Character>();
             characters[drop] = character; AccessTools.Field(typeof(Character), "m_tamed").SetValue(character, true);
             var item = Fake<GameObject>(); MethodInfo method = Vendor("AnimalWhisper+ScaleTamedAnimalLoot", "Postfix");
+            if (SyncedSkills) AccessTools.Field(typeof(Character), "m_lastHit").SetValue(character, new HitData());
             foreach (float factor in new[] { 0f, 0.5f, 1f })
             {
                 Player player = NewPlayer(120 + (int)(factor * 2), factor);
                 var list = new List<KeyValuePair<GameObject, int>> { new KeyValuePair<GameObject, int>(item, 8) };
-                using (Scope(player)) method.Invoke(null, new object[] { drop, list });
+                if (SyncedSkills)
+                {
+                    attacker = player;
+                    SetSyncedFactor(player, Animal, factor);
+                    method.Invoke(null, new object[] { drop, list });
+                }
+                else
+                {
+                    using (Scope(player)) method.Invoke(null, new object[] { drop, list });
+                }
+
                 Check(list[0].Value == 8 + (int)(8 * 0.25f * factor), "loot formula changed");
             }
         });
-        Case("real mining and wood helpers retain configured yield at zero, half and full skill", () =>
+        LegacyCase("real mining and wood helpers retain configured yield at zero, half and full skill", () =>
         {
             var prefab = Fake<GameObject>(); prefabItem = Fake<ItemDrop>();
             prefabItem.m_itemData = new ItemDrop.ItemData { m_shared = new ItemDrop.ItemData.SharedData { m_maxStackSize = 50 } };
@@ -198,7 +215,7 @@ internal static class ServerSkillTests
                 Check(spawned.Sum(i => i.m_itemData.m_stack) == expected, "wood yield changed");
             }
         });
-        Case("wild and tamed loot drop without a bonus actor when skill state is missing", () =>
+        LegacyCase("wild and tamed loot drop without a bonus actor when skill state is missing", () =>
         {
             var drop = Fake<CharacterDrop>(); Character character = Fake<Character>(); characters[drop] = character;
             AccessTools.Field(typeof(CharacterDrop), "m_character").SetValue(drop, character);
@@ -222,23 +239,25 @@ internal static class ServerSkillTests
             Player novice = Levels(NewPlayer(150, 0), 40, 20, 0), expert = Levels(NewPlayer(151, 0), 60, 30, 0), distant = Levels(NewPlayer(152, 0), 100, 100, 0);
             Position(novice, Vector3.zero); Position(expert, new Vector3(10, 0, 0)); Position(distant, new Vector3(100, 0, 0));
             MethodInfo plantRule = Vendor("PlantBiome", "IsBiomeUnrestricted"), hiveRule = Vendor("AnimalWhisper+BehivesInAnyBiome", "Prefix");
-            foreach (bool skilled in new[] { false, true })
+            foreach ((bool skilled, bool enabled) in new[] { (false, true), (true, true), (true, false) })
             {
+                bool allowed = skilled && enabled;
+                switches["EnableFarmingBiomeUnrestricted"].Value = switches["EnableBeeBiomeUnrestricted"].Value = enabled;
                 AccessTools.Field(typeof(Player), "s_players").SetValue(null, skilled ? new List<Player> { novice, expert, distant } : new List<Player> { novice, distant });
                 Plant plant = Fake<Plant>(); AccessTools.Field(typeof(Plant), "m_nview").SetValue(plant, OwnedView(501));
                 object?[] args = { plant, null };
                 Call("BeginPlant", args);
-                using ((IDisposable)args[1]!) Check((bool)plantRule.Invoke(null, new object[] { plant }) == skilled, "plant rule used the wrong player");
-                Check(View(plant).GetZDO().GetBool("IS_ANYBIOME_PLANT") == skilled, "plant flag");
+                using ((IDisposable)args[1]!) Check((bool)plantRule.Invoke(null, new object[] { plant }) == allowed, "plant rule used the wrong player or ignored its setting");
+                Check(View(plant).GetZDO().GetBool("IS_ANYBIOME_PLANT") == allowed, "plant flag");
                 Beehive hive = Fake<Beehive>(); AccessTools.Field(typeof(Beehive), "m_nview").SetValue(hive, OwnedView(502));
                 args = new object?[] { hive, null };
                 Call("BeginHive", args);
                 using ((IDisposable)args[1]!)
                 {
                     object[] call = { hive, false };
-                    Check((bool)hiveRule.Invoke(null, call) == !skilled && (bool)call[1] == skilled, "hive rule used the wrong player");
+                    Check((bool)hiveRule.Invoke(null, call) == !allowed && (bool)call[1] == allowed, "hive rule used the wrong player or ignored its setting");
                 }
-                Check(View(hive).GetZDO().GetBool("IS_BHIVE") == skilled, "hive flag");
+                Check(View(hive).GetZDO().GetBool("IS_BHIVE") == allowed, "hive flag");
             }
         });
         Case("plant actor selection reads each valid nearby skill snapshot once", () =>
@@ -367,10 +386,18 @@ internal static class ServerSkillTests
         Case("server boat damage reduction uses the most skilled aboard player's replicated level", () =>
         {
             Bind("EnableBoatDamageReduction", true);
+            if (SyncedSkills) Bind("EnableVoyager", true);
             AccessTools.Field(config, "BoatDamageReductionLevel").SetValue(null, cfg.Bind("test", "BoatDamageReductionLevel", 35));
             AccessTools.Field(config, "VoyagerDamageReductionAmount").SetValue(null, cfg.Bind("test", "VoyagerDamageReductionAmount", 0.5f));
             Player low = Levels(NewPlayer(160, 0), 0, 0, 20), high = Levels(NewPlayer(161, 0), 0, 0, 80), unready = NewPlayer(162, 0);
             Set(View(unready).GetZDO(), "Serverbound.level.voyaging", 100f); Set(View(unready).GetZDO(), "Serverbound.skillProtocol", 0);
+            if (SyncedSkills)
+            {
+                var voyager = (Skills.SkillType)992;
+                SetSyncedFactor(low, voyager, 0.2f);
+                SetSyncedFactor(high, voyager, 0.8f);
+            }
+
             MethodInfo reduction = Vendor("Voyaging+ShipDamageReduction", "Prefix");
             foreach ((List<Player> aboard, float expected) in new[] { (new List<Player>(), 100f), (new List<Player> { low, unready }, 100f), (new List<Player> { low, high, unready }, 60f) })
             {
@@ -378,11 +405,17 @@ internal static class ServerSkillTests
                 Ship ship = Fake<Ship>(); AccessTools.Field(typeof(Ship), "m_players").SetValue(ship, aboard); ships[hull] = ship;
                 var hit = new HitData(); hit.m_damage.m_blunt = 100;
                 object?[] args = { hull, null };
-                Call("BeginShipDamage", args);
-                using ((IDisposable)args[1]!) { object[] call = { hull, hit }; reduction.Invoke(null, call); hit = (HitData)call[1]; }
+                if (!SyncedSkills) Call("BeginShipDamage", args);
+                using ((IDisposable?)args[1]) reduction.Invoke(null, new object[] { hull, hit });
                 Check(Mathf.Approximately(hit.m_damage.m_blunt, expected), $"boat damage {hit.m_damage.m_blunt}, expected {expected}");
             }
         });
+    }
+
+    private static void SetSyncedFactor(Player player, Skills.SkillType skill, float value)
+    {
+        MethodInfo key = AccessTools.DeclaredMethod(impact.GetType("ImpactfulSkills.common.SyncedSkills", true), "Key");
+        View(player).GetZDO().Set((int)key.Invoke(null, new object[] { skill }), value);
     }
 
     private static void Setup()
@@ -391,7 +424,8 @@ internal static class ServerSkillTests
         switches.Clear(); health = 0; attacker = null;
         foreach (string key in new[] { "EnableAnimalWhisper", "EnableMining", "EnableWoodcutting", "FractionalDropsAsChance", "AnimalHandlingFractionalDropsAsChance", "SkipNonRockDropIncreases" })
             Bind(key, true);
-        foreach (string key in new[] { "SkillLevelBonusEnabledForMiningDropChance", "ReducedChanceDropsForLowAmountDrops" }) Bind(key, false);
+        Bind("SkillLevelBonusEnabledForMiningDropChance", false);
+        if (!SyncedSkills) Bind("ReducedChanceDropsForLowAmountDrops", false);
         if (impact.GetType("ImpactfulSkills.SkillCaps") != null)
             foreach (string key in new[] { "AnimalHandlingBonusesPastLevel100", "MiningBonusesPastLevel100", "WoodcuttingBonusesPastLevel100", "VoyagerBonusesPastLevel100" })
                 Bind(key, false);

@@ -10,7 +10,7 @@ Serverbound moves Valheim's world and AI simulation onto the dedicated server. P
 4. Start once to generate `BepInEx/config/org.serverbound.valheim.cfg`. Stop before editing it.
 5. Restart and check `BepInEx/LogOutput.log` for `Simulation: APPLIED`.
 
-Basic simulation accepts vanilla clients. ImpactfulSkills integration also needs Serverbound and the supported skill mod on participating clients. The same DLL supplies the client bridge and never runs dedicated simulation on clients. Clients without the bridge can join, but cannot supply skill bonuses.
+Basic simulation accepts vanilla clients. If you use ImpactfulSkills, install Serverbound on each client too. The same DLL works on the server and clients. Only the dedicated server runs the simulation.
 
 ## Upgrade
 
@@ -31,13 +31,15 @@ Serverbound accepts Valheim 1.0.16, 1.0.17, 1.0.20, 1.0.21, and 1.0.32 Windows c
 | Mod | Verified version |
 |---|---|
 | ValheimPerformanceOptimizations | 1.2.3; 2.0.0, 2.0.1, 2.1.0, and 2.2.0 on Valheim 1.0.21; 2.3.0, 2.5.1, and 2.5.3 on Valheim 1.0.32 |
-| ValheimCommunityPatch | 0.34.1, 0.35.0, 0.35.1, 0.36.0, 0.36.1, 0.37.0, 0.38.0, 0.39.0, 0.39.1, 0.40.0, 0.41.0, 0.42.0, 0.43.0, 0.43.1, 0.45.0, 0.48.0, 0.49.0, 0.51.0, 0.52.1, 0.52.2 |
-| ImpactfulSkills | 0.21.0, 0.21.1, 0.21.3, 0.22.0, 0.22.1, 0.23.0, 0.24.0, 0.25.0, 0.26.0, 0.27.0, 0.29.0 |
+| ValheimCommunityPatch | 0.34.1, 0.35.0, 0.35.1, 0.36.0, 0.36.1, 0.37.0, 0.38.0, 0.39.0, 0.39.1, 0.40.0, 0.41.0, 0.42.0, 0.43.0, 0.43.1, 0.45.0, 0.48.0, 0.49.0, 0.51.0, 0.52.1, 0.52.2, 0.54.0 |
+| ImpactfulSkills | 0.21.0, 0.21.1, 0.21.3, 0.22.0, 0.22.1, 0.23.0, 0.24.0, 0.25.0, 0.26.0, 0.27.0, 0.29.0, 0.30.0 |
 | ValheimTune | 0.7.9, 0.7.10 |
 | Heightmap Unlimited JvL | 2.0.2 |
 | ComfortTweaks | 3.3.11, 3.4.1 |
 
-> **Note**: If you're using ImpactfulSkills, this mod also needs to be installed on each client running ImpactfulSkills for it to work properly.
+### ImpactfulSkills
+
+With ImpactfulSkills 0.30.0, Serverbound still needs your Farming and Animal Handling levels to let plants grow and beehives make honey in any biome. ImpactfulSkills now handles bonus drops, animal XP and ship damage on its own. With older supported versions, Serverbound handles those on the server too.
 
 ### ValheimCommunityPatch spawning
 

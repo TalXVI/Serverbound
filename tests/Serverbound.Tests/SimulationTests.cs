@@ -21,6 +21,7 @@ internal static class SimulationTests
     private static readonly List<string> errors = new List<string>();
     private static readonly List<string> messages = new List<string>();
     private static int removals;
+    internal static bool SyncedSkills(Assembly assembly) => assembly.GetName().Version >= new System.Version(0, 30, 0, 0);
 
     internal static void Policy(Action<string, Action> test)
     {
@@ -439,6 +440,17 @@ internal static class SimulationTests
             Check(errors.Count == 0, string.Join("\n", errors));
             Check(messages.Any(m => m.StartsWith("OwnerSkills: APPLIED")), "skill module inactive");
             MethodInfo tree = AccessTools.Method(typeof(TreeBase), "RPC_Damage");
+            if (SyncedSkills(impact))
+            {
+                Check(Harmony.GetPatchInfo(tree)!.Transpilers.Single(p => p.PatchMethod.DeclaringType!.Assembly == impact)
+                    .PatchMethod.DeclaringType!.Name == "IncreaseDropsFromStandingTree", "ImpactfulSkills lost its tree bonus");
+                Check(!Patches(tree).Any(p => p.owner == OwnerSkillPatch.Owner), "second tree bonus installed");
+                MethodInfo mining = AccessTools.DeclaredMethod(impact.GetType("ImpactfulSkills.patches.Mining+Minerock5DestroyPatch", true), "Postfix");
+                Check(Harmony.GetPatchInfo(mining)?.Prefixes.Any(p => p.owner == OwnerSkillPatch.Owner) != true,
+                    "server still filters owner-only mining drops");
+                return;
+            }
+
             Check(Harmony.GetPatchInfo(tree)!.Transpilers.Any(p => p.owner == "org.serverbound.valheim.OwnerSkills"), "tree anchor patch missing");
             Check(!Harmony.GetPatchInfo(tree)!.Transpilers.Any(p => p.PatchMethod.DeclaringType!.Assembly == impact), "old tree transpiler retained");
             foreach (Type type in new[] { typeof(MineRock), typeof(MineRock5), typeof(TreeBase), typeof(TreeLog), typeof(Destructible) })
@@ -454,7 +466,7 @@ internal static class SimulationTests
             Check(result.Length == original.Length + 2, "unexpected rewrite");
             Reject(() => Call(skills, "FixTreeAnchor", (object)new[] { new CodeInstruction(OpCodes.Nop) }));
         });
-        Case("rewrites the real local-player and skill calls without changing formulas", () =>
+        if (!SyncedSkills(impact)) Case("rewrites the real local-player and skill calls without changing formulas", () =>
         {
             foreach ((string type, string method) in new[]
             {
@@ -507,7 +519,8 @@ internal static class SimulationTests
             postfix: new HarmonyMethod(AccessTools.Method(idle, "CreateDestroyObjectsPostfix")));
     }
     private static void RegisterTreeVendor() => new Harmony("MidnightsFX.ImpactfulSkills").PatchAll(
-        impact.GetType("ImpactfulSkills.patches.Woodcutting+DamageHandler_Apply_Patch", true)!);
+        impact.GetType("ImpactfulSkills.patches.Woodcutting+" +
+            (SyncedSkills(impact) ? "IncreaseDropsFromStandingTree" : "DamageHandler_Apply_Patch"), true)!);
     private static void BindSkillConfig()
     {
         var cfg = new ConfigFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/skills-never-written.cfg"), false) { SaveOnConfigSet = false };

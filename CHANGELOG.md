@@ -2,6 +2,9 @@
 
 ## 0.1.35
 
+- Supports ValheimCommunityPatch 0.54.0.
+- Supports ImpactfulSkills 0.30.0.
+- With ImpactfulSkills 0.30.0, Serverbound leaves bonus drops, animal XP and ship damage to ImpactfulSkills, which now handles them on its own.
 - The link to this mod's GitHub page now uses its new address.
 
 ## 0.1.34
